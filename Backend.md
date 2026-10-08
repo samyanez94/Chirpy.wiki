@@ -134,7 +134,7 @@ null.
 
 `GET /functions/v1/search?q=crumb&limit=20` searches post text across the
 database. The alias `/functions/v1/social-feed/search` works identically. The
-iOS app does not yet have a Search tab.
+iOS app’s Search tab uses the standalone endpoint through `FeedClient.searchPosts`.
 
 - `q` is required exactly once. Surrounding whitespace is trimmed; the remaining
   query must contain **2–100 Unicode code points** and no null characters.

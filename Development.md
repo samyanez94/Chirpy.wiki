@@ -25,10 +25,19 @@ service-role key as the client key. For generating a local key, hosted configura
 ## Run the iOS tests
 
 Open the project in Xcode, pick an iPhone Simulator, and use **Product › Test** (`⌘U`). The test suite covers feed
-state, pagination, networking, and likes.
+and search state, cancellation, pagination, networking, shared `PostListContent` operations, and likes.
 
 ## Previews and code
 
 SwiftUI previews use `PreviewFeedClient` and sample models under `Chirpy/Chirpy/Preview Content` to show the UI without
 calling the backend. See [Architecture](Architecture) for state ownership and test locations, or
 [App Overview](App-Overview) for app behavior.
+
+## Verify search in the app
+
+- Open Search, type a query, and check that matching posts appear after the debounce.
+- Change the query quickly and clear it; old results should not replace the new search.
+- Search for text with no matches and verify the empty-results message.
+- Scroll through multiple pages and check that posts do not repeat.
+- Open a result, toggle a like, and return; loaded results and the updated like should be preserved.
+- With the backend unavailable, verify initial-load retry and pagination retry. A pagination failure should keep existing results visible.

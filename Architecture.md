@@ -1,6 +1,6 @@
 # Architecture
 
-**Chirpy uses SwiftUI for screens, Observation for feed state, and an HTTP/JSON API backed by Supabase.** The app
+**Chirpy uses SwiftUI for screens, Observation for feed and search state, and an HTTP/JSON API backed by Supabase.** The app
 accesses posts through an injected feed service. Edge Functions handle requests, and database functions read and update
 Postgres.
 
@@ -14,7 +14,7 @@ flowchart TD
     API --> Database["Postgres functions and tables"]
 ```
 
-The feed's load, refresh, pagination, and like actions go through `FeedViewModel`. The composer sends its text through a
+Home and Search each have their own navigation stack in the app’s tab view. The feed’s load, refresh, pagination, and like actions go through `FeedViewModel`. The composer sends its text through a
 closure supplied by `FeedView`, which calls the same feed service.
 
 | Piece               | Job                                                       | Start reading here                                                                                                                     |
@@ -22,6 +22,9 @@ closure supplied by `FeedView`, which calls the same feed service.
 | App startup         | Configure the client and host navigation                  | [ChirpyApp.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/ChirpyApp.swift)                                        |
 | Feed and navigation | Show posts, present the composer, and resolve post detail | [FeedView.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/Feed/FeedView.swift)                            |
 | Feed state          | Coordinate loading, pagination, refresh, and likes        | [FeedViewModel.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/Feed/FeedViewModel.swift)                  |
+| Search and navigation | Own query input, debounce requests, show results, and open post detail | [SearchView.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/Search/SearchView.swift) |
+| Search state | Load a fixed query, paginate, retry, and update likes | [SearchViewModel.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/Search/SearchViewModel.swift) |
+| Shared list content | Deduplicate pages, apply like updates, and check the pagination threshold | [PostListContent.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Models/PostListContent.swift) |
 | Composer            | Hold a draft, validate text, and show submission errors   | [PostComposerView.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/PostComposer/PostComposerView.swift)    |
 | API client          | Build requests and decode responses                       | [FeedClient.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Networking/FeedClient.swift)                           |
 | HTTP authentication | Attach the personal API key before sending                | [AuthenticatedHTTPClient.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Networking/AuthenticatedHTTPClient.swift) |
@@ -31,9 +34,16 @@ closure supplied by `FeedView`, which calls the same feed service.
 ## State and navigation
 
 `FeedView` owns a `@MainActor`, `@Observable` `FeedViewModel` through `@State`. Its state is idle, loading, loaded, or
-error. Loaded content contains posts, the next cursor, and a flag for an in-flight pagination request.
+error. Both feed and search use `PostListContent` for loaded posts, the next cursor, an in-flight pagination flag,
+and an optional pagination error. Empty search results are loaded content with an empty posts array.
 
-A `NavigationStack` opens post detail using the post UUID. Detail resolves the current post from the loaded feed, so
+`SearchView` owns query input and a `SearchViewModel` through `@State`. Each model represents one trimmed, fixed
+query. A `.task(id: searchText)` replaces the model when the query changes, waits 300 milliseconds, and loads it.
+SwiftUI cancels the task when input changes or the view disappears. The task captures its model before suspending,
+so an old response cannot update the replacement model. Finished searches are reused when returning from post detail;
+cancelled loads can restart. Blank queries make no request.
+
+A `NavigationStack` opens post detail using the post UUID. Detail resolves the current post from the loaded feed or search results, so
 like updates also appear there. If that post is no longer loaded, the detail shows an unavailable state.
 
 The composer holds its draft in local view state. After creation succeeds, `FeedView` replaces the view model and loads
@@ -45,12 +55,14 @@ The app requests **20 posts per page**. Posts are ordered by `created_at DESC, i
 matching timestamps. The backend fetches one extra row to determine whether another page exists and returns an opaque
 `nextCursor`. The client passes that cursor back unchanged.
 
-When one of the last five loaded posts appears, the view model requests the next page. It filters duplicate post IDs
-both on the first page and when appending later pages. First-page requests and pagination are guarded against overlap,
-and pagination results are applied only if the expected cursor still matches.
+When one of the last five loaded posts appears, the view model requests the next page. `PostListContent` owns this
+threshold check, deduplicates post IDs on the first page and later pages, and applies authoritative like updates.
+Loading, refresh, retry, cancellation, and request guards stay in the individual view models. First-page requests
+and pagination are guarded against overlap, and pagination results are applied only if the expected cursor still matches.
 
-Refresh replaces the loaded feed only after a successful response. Ordinary pagination failures keep the existing posts
-and cursor; an `invalid_cursor` response triggers a first-page refresh. A cancelled initial load returns to idle.
+Refresh replaces loaded content only after a successful response. Ordinary pagination failures keep the existing posts
+and cursor; an `invalid_cursor` response triggers a first-page refresh. Search exposes a retry button for pagination
+failures while retaining results. A cancelled initial load returns to idle.
 
 ## Creating posts and updating likes
 
@@ -83,9 +95,12 @@ The `feed`, `posts`, `search`, and `social-feed` Edge Functions share one HTTP h
 validates requests, and calls Postgres functions through an injected repository. Postgres stores profiles, posts, and
 likes; a public Storage bucket hosts bird portraits. Every client posts and likes as the configured demo profile.
 
-Search is currently a backend capability. `search_posts` filters post text using a trigram index and returns the same
-post fields as the feed. Search-specific cursors bind the pagination position to the trimmed query and preserve Postgres
-timestamp precision. The iOS service and navigation do not yet expose search.
+The Search tab calls `FeedClient.searchPosts(query:cursor:limit:)`, which requests `/functions/v1/search` through
+the same authenticated transport as the feed. Query parameters are URL-encoded, including literal plus signs;
+responses reuse `SocialFeedPage`. Backend errors retain their code, message, and request ID.
+
+`search_posts` filters post text using a trigram index and returns the same post fields as the feed. Search-specific
+cursors bind the pagination position to the trimmed query and preserve Postgres timestamp precision.
 
 See [Backend](Backend) for storage design, access controls, the API contract, local setup, tests, deployment, and
 demo-data maintenance.
@@ -100,12 +115,15 @@ Chirpy/
 │   ├── Features/
 │   │   ├── Feed/
 │   │   ├── PostComposer/
-│   │   └── PostDetail/
+│   │   ├── PostDetail/
+│   │   └── Search/
 │   ├── Models/
 │   ├── Networking/
 │   └── Preview Content/
 └── ChirpyTests/
-    ├── Features/Feed/
+    ├── Features/
+    │   ├── Feed/
+    │   └── Search/
     ├── Fixtures/
     ├── Models/
     └── Networking/
@@ -118,7 +136,7 @@ supabase/
 └── scripts/
 ```
 
-Swift Testing covers feed state, pagination, networking, models, and likes. Deno tests cover the shared API handler
+Swift Testing covers feed and search state, cancellation, pagination, networking, shared list content, models, and likes. Deno tests cover the shared API handler
 using a fake repository. SQL checks in `supabase/tests/demo_posting_limits.sql` exercise posting limits against a local
 database. `supabase/tests/search_posts.sql` checks search matching, pagination, like state, and permissions. These serve
 different layers; handler tests alone do not verify the deployed database.
