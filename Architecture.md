@@ -4,11 +4,11 @@
 accesses posts through an injected feed service. Edge Functions handle requests, and database functions read and update
 Postgres.
 
-## The main pieces
+## Overview
 
 ```mermaid
 flowchart TD
-    Views["SwiftUI screens"] --> Client["FeedClient"]
+    Views["Views"] --> Client["FeedClient"]
     Client --> HTTP["AuthenticatedHTTPClient + URLSession"]
     HTTP --> API["Supabase Edge Functions"]
     API --> Database["Postgres functions and tables"]
