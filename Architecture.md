@@ -79,9 +79,13 @@ The public health endpoint requires no personal key.
 
 ## Backend
 
-The `feed`, `posts`, and `social-feed` Edge Functions share one HTTP handler. It checks the personal API key, validates
-requests, and calls Postgres functions through an injected repository. Postgres stores profiles, posts, and likes; a
-public Storage bucket hosts bird portraits. Every client posts and likes as the configured demo profile.
+The `feed`, `posts`, `search`, and `social-feed` Edge Functions share one HTTP handler. It checks the personal API key,
+validates requests, and calls Postgres functions through an injected repository. Postgres stores profiles, posts, and
+likes; a public Storage bucket hosts bird portraits. Every client posts and likes as the configured demo profile.
+
+Search is currently a backend capability. `search_posts` filters post text using a trigram index and returns the same
+post fields as the feed. Search-specific cursors bind the pagination position to the trimmed query and preserve Postgres
+timestamp precision. The iOS service and navigation do not yet expose search.
 
 See [Backend](Backend) for storage design, access controls, the API contract, local setup, tests, deployment, and
 demo-data maintenance.
@@ -116,7 +120,8 @@ supabase/
 
 Swift Testing covers feed state, pagination, networking, models, and likes. Deno tests cover the shared API handler
 using a fake repository. SQL checks in `supabase/tests/demo_posting_limits.sql` exercise posting limits against a local
-database. These serve different layers; handler tests alone do not verify the deployed database.
+database. `supabase/tests/search_posts.sql` checks search matching, pagination, like state, and permissions. These serve
+different layers; handler tests alone do not verify the deployed database.
 
-See [Development](Development) for commands and configuration, and [App Overview](App-Overview) for app behavior
-and current limits. Update this page when state ownership, request flow, or storage responsibilities change.
+See [Development](Development) for commands and configuration, and [App Overview](App-Overview) for app behavior and
+current limits. Update this page when state ownership, request flow, or storage responsibilities change.

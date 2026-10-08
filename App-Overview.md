@@ -33,7 +33,8 @@ an individual user. Public portrait downloads require no key.
 - New posts contain **1–300 Unicode code points** after trimming surrounding whitespace. Image attachments are not
   supported by the composer.
 - Posting is limited to **five posts per rolling minute and 50 per rolling day**, shared by the demo profile.
-- Accounts, replies, follows, search, notifications, and realtime updates are outside the current scope.
+- The backend provides [paginated post-text search](Backend#search); a Search tab has not yet been added to the iOS app.
+- Accounts, replies, follows, notifications, and realtime updates are outside the current scope.
 - Pull-to-refresh replaces the feed with the latest first page; older pages load again as you scroll.
 
 ## Learn more
