@@ -1,0 +1,122 @@
+# Architecture
+
+**Chirpy uses SwiftUI for screens, Observation for feed state, and an HTTP/JSON API backed by Supabase.** The app
+accesses posts through an injected feed service. Edge Functions handle requests, and database functions read and update
+Postgres.
+
+## The main pieces
+
+```mermaid
+flowchart TD
+    Views["SwiftUI screens"] --> Client["FeedClient"]
+    Client --> HTTP["AuthenticatedHTTPClient + URLSession"]
+    HTTP --> API["Supabase Edge Functions"]
+    API --> Database["Postgres functions and tables"]
+```
+
+The feed's load, refresh, pagination, and like actions go through `FeedViewModel`. The composer sends its text through a
+closure supplied by `FeedView`, which calls the same feed service.
+
+| Piece               | Job                                                       | Start reading here                                                                                                                     |
+| ------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| App startup         | Configure the client and host navigation                  | [ChirpyApp.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/ChirpyApp.swift)                                        |
+| Feed and navigation | Show posts, present the composer, and resolve post detail | [FeedView.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/Feed/FeedView.swift)                            |
+| Feed state          | Coordinate loading, pagination, refresh, and likes        | [FeedViewModel.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/Feed/FeedViewModel.swift)                  |
+| Composer            | Hold a draft, validate text, and show submission errors   | [PostComposerView.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Features/PostComposer/PostComposerView.swift)    |
+| API client          | Build requests and decode responses                       | [FeedClient.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Networking/FeedClient.swift)                           |
+| HTTP authentication | Attach the personal API key before sending                | [AuthenticatedHTTPClient.swift](https://github.com/samyanez94/Chirpy/blob/main/Chirpy/Chirpy/Networking/AuthenticatedHTTPClient.swift) |
+| Request handler     | Route requests, validate input, and format responses      | [handler.ts](https://github.com/samyanez94/Chirpy/blob/main/supabase/functions/social-feed/handler.ts)                                 |
+| Backend repository  | Call Postgres functions through the Supabase client       | [index.ts](https://github.com/samyanez94/Chirpy/blob/main/supabase/functions/social-feed/index.ts)                                     |
+
+## State and navigation
+
+`FeedView` owns a `@MainActor`, `@Observable` `FeedViewModel` through `@State`. Its state is idle, loading, loaded, or
+error. Loaded content contains posts, the next cursor, and a flag for an in-flight pagination request.
+
+A `NavigationStack` opens post detail using the post UUID. Detail resolves the current post from the loaded feed, so
+like updates also appear there. If that post is no longer loaded, the detail shows an unavailable state.
+
+The composer holds its draft in local view state. After creation succeeds, `FeedView` replaces the view model and loads
+a fresh feed. Results still arriving on the old model do not update the new feed.
+
+## Loading and pagination
+
+The app requests **20 posts per page**. Posts are ordered by `created_at DESC, id DESC`; the UUID breaks ties between
+matching timestamps. The backend fetches one extra row to determine whether another page exists and returns an opaque
+`nextCursor`. The client passes that cursor back unchanged.
+
+When one of the last five loaded posts appears, the view model requests the next page. It filters duplicate post IDs
+both on the first page and when appending later pages. First-page requests and pagination are guarded against overlap,
+and pagination results are applied only if the expected cursor still matches.
+
+Refresh replaces the loaded feed only after a successful response. Ordinary pagination failures keep the existing posts
+and cursor; an `invalid_cursor` response triggers a first-page refresh. A cancelled initial load returns to idle.
+
+## Creating posts and updating likes
+
+The composer trims surrounding whitespace and counts Unicode scalars to match backend validation. It disables submission
+for empty or overlong text and prevents duplicate taps while posting. The backend validates independently, accepts only
+`text`, and returns a new post with a generated ID and timestamp. Creation is not idempotent: repeated successful
+requests create separate posts.
+
+Likes use the server's returned state and count. The view model ignores another like action for the same post while one
+is pending. Failed updates leave the displayed post unchanged. At the database level, a unique `(user_id, post_id)` pair
+makes setting a like idempotent.
+
+## Networking and access
+
+`FeedServicing` separates UI state from the API implementation, while `HTTPClient` separates requests from their
+transport. Both protocols are `Sendable`; models and client implementations are nonisolated value types. The production
+transport uses `URLSession.data(for:)`. Tests and previews supply their own implementations.
+
+`AuthenticatedHTTPClient` adds `X-Chirpy-API-Key` using its injected personal key. `FeedClient` encodes request bodies,
+decodes ISO-8601 timestamps, and turns backend error envelopes into `APIError` values containing a code, message, and
+request ID.
+
+`AppConfiguration` provides the base URL and reads the key from a Git-ignored bundled plist. The app talks to Edge
+Functions rather than directly accessing database tables. The backend uses a service-role key; it stays on the server.
+The public health endpoint requires no personal key.
+
+## Backend
+
+The `feed`, `posts`, and `social-feed` Edge Functions share one HTTP handler. It checks the personal API key, validates
+requests, and calls Postgres functions through an injected repository. Postgres stores profiles, posts, and likes; a
+public Storage bucket hosts bird portraits. Every client posts and likes as the configured demo profile.
+
+See [Backend](Backend) for storage design, access controls, the API contract, local setup, tests, deployment, and
+demo-data maintenance.
+
+## Finding code and tests
+
+```text
+Chirpy/
+├── Chirpy.xcodeproj/
+├── Configuration/
+├── Chirpy/
+│   ├── Features/
+│   │   ├── Feed/
+│   │   ├── PostComposer/
+│   │   └── PostDetail/
+│   ├── Models/
+│   ├── Networking/
+│   └── Preview Content/
+└── ChirpyTests/
+    ├── Features/Feed/
+    ├── Fixtures/
+    ├── Models/
+    └── Networking/
+supabase/
+├── functions/
+├── migrations/
+├── tests/
+├── demo/
+├── assets/
+└── scripts/
+```
+
+Swift Testing covers feed state, pagination, networking, models, and likes. Deno tests cover the shared API handler
+using a fake repository. SQL checks in `supabase/tests/demo_posting_limits.sql` exercise posting limits against a local
+database. These serve different layers; handler tests alone do not verify the deployed database.
+
+See [Development](Development) for commands and configuration, and [App Overview](App-Overview) for app behavior
+and current limits. Update this page when state ownership, request flow, or storage responsibilities change.

@@ -1,0 +1,230 @@
+# Backend
+
+**Chirpy's backend uses Supabase Postgres, Storage, and Deno Edge Functions.** This page covers its design, API,
+configuration, local development, tests, deployment, and demo data. Run commands from the repository root.
+
+For the iOS client and the overall request flow, see [Architecture](Architecture). To configure and run the app, see
+[Development](Development).
+
+## Design and storage
+
+The `feed`, `posts`, and `social-feed` Edge Functions share one server implementation. `createHandler` accepts an
+injected `Repository` and environment, which lets handler tests run without a live database.
+
+| Data                            | Responsibility                                      |
+| ------------------------------- | --------------------------------------------------- |
+| `profiles`                      | Bird identities, handles, and portrait URLs         |
+| `posts`                         | Author, text, optional image URL, and creation time |
+| `likes`                         | One like per profile and post                       |
+| `chirpy-avatars` Storage bucket | Publicly readable bird portraits                    |
+
+Database migrations define `feed_page`, `create_post`, and `set_post_like`. Tables have row-level security enabled and
+no direct anonymous or authenticated access policies; the API calls restricted database functions as `service_role`.
+`DEMO_USER_ID` determines the shared posting and liking identity.
+
+`create_post` locks the demo profile while checking rolling posting quotas, so concurrent submissions share the same
+limit. Missing profiles and database failures become API errors. Seed data comes from `supabase/demo/birds.json`; the
+generator produces both a fresh seed and a targeted refresh for existing demo records.
+
+## Personal API key
+
+Data endpoints require `X-Chirpy-API-Key`; `/health` is public. The key controls access, while posts and likes use the
+shared `DEMO_USER_ID`.
+
+Copy `Chirpy/Configuration/LocalConfiguration.example.plist` to `Chirpy/Chirpy/LocalConfiguration.plist` and set
+`ChirpyAPIKey` to the key configured on the backend. For a new local backend, generate a key with `openssl rand -hex 32`
+and use the same value as `CHIRPY_API_KEY` in `supabase/functions/.env`. Both files are Git-ignored. Never use a
+Supabase service-role key as the client key.
+
+For hosted setup, set `CHIRPY_API_KEY` as a Supabase secret using [Deploy the backend](#deploy-the-backend). To rotate
+it, update the backend secret, local env file, and app plist, then rebuild. The key is embedded in the app; do not
+distribute a build containing your personal key.
+
+## Run the backend locally
+
+You will need Docker, Supabase CLI 2.x, and Deno 2.x.
+
+Generate a dedicated personal key with `openssl rand -hex 32` and use it for both `CHIRPY_API_KEY` below and the app
+configuration described in [Development](Development).
+
+Start Supabase and build a fresh seeded database (`db reset` removes existing local data):
+
+```sh
+supabase start
+supabase db reset
+```
+
+Create the local function environment file:
+
+```sh
+cp supabase/functions/.env.example supabase/functions/.env
+supabase status
+```
+
+Fill in these values in `supabase/functions/.env`:
+
+| Name                        | Local value                                       |
+| --------------------------- | ------------------------------------------------- |
+| `SUPABASE_URL`              | `http://127.0.0.1:54321`                          |
+| `SUPABASE_SERVICE_ROLE_KEY` | The local service-role key from `supabase status` |
+| `CHIRPY_API_KEY`            | Your dedicated random personal API key            |
+| `DEMO_USER_ID`              | `00000000-0000-4000-8000-000000000001`            |
+| `ENABLE_DEV_SCENARIOS`      | `true`                                            |
+| `ALLOWED_ORIGIN`            | Optional; usually blank for the iOS app           |
+
+Never add the service-role key to the iOS app or commit `.env` files.
+
+Serve the API:
+
+```sh
+supabase functions serve --env-file supabase/functions/.env --no-verify-jwt
+```
+
+To point the iOS app at this backend, follow [Run the app](Development#run-the-app).
+
+## API reference
+
+Paths below are relative to the Supabase base URL. All data routes require `X-Chirpy-API-Key`.
+
+| Method   | Path                                | Purpose                                           |
+| -------- | ----------------------------------- | ------------------------------------------------- |
+| `GET`    | `/functions/v1/social-feed/health`  | Public health check; returns `{ "status": "ok" }` |
+| `GET`    | `/functions/v1/feed`                | Fetch a page of posts                             |
+| `POST`   | `/functions/v1/posts`               | Create a text-only post                           |
+| `POST`   | `/functions/v1/posts/{postID}/like` | Set the shared demo profile's like                |
+| `DELETE` | `/functions/v1/posts/{postID}/like` | Remove that like                                  |
+
+Data routes also work under `/functions/v1/social-feed` (for example, `/functions/v1/social-feed/feed`).
+
+### Feed
+
+`limit` defaults to 20 and accepts integers from 1 through 50. The optional `cursor` is the previous response's
+`nextCursor`. A response contains `posts`, `nextCursor`, and `hasMore`; the cursor is null when there is no next page.
+Each post includes `id`, `author`, `text`, `imageURL`, `createdAt`, `isLiked`, and `likeCount`. The author contains
+`id`, `username`, `displayName`, and `avatarURL`. Timestamps use UTC ISO-8601 strings; image and avatar URLs can be
+null.
+
+### Likes
+
+`postID` must be a UUID. Both like methods return `{ "postID", "isLiked", "likeCount" }` with the server's current
+state. Setting an existing like or deleting an absent like is safe to repeat. A missing post returns **404
+`post_not_found`**.
+
+### Errors
+
+Errors use `{ "error": { "code", "message", "requestID" } }` and include an `x-request-id` response header. In addition
+to the creation errors below, invalid feed cursors return **400 `invalid_cursor`**, unknown routes return **404
+`not_found`**, and the development error scenario returns **503 `service_unavailable`**.
+
+## Try the API
+
+Set `CHIRPY_API_KEY` in your shell to the configured key before making data requests.
+
+```sh
+curl http://127.0.0.1:54321/functions/v1/social-feed/health
+curl -H "X-Chirpy-API-Key: $CHIRPY_API_KEY" 'http://127.0.0.1:54321/functions/v1/feed?limit=20'
+
+curl -X POST -H "X-Chirpy-API-Key: $CHIRPY_API_KEY" \
+  http://127.0.0.1:54321/functions/v1/posts/10000000-0000-4000-8000-000000000001/like
+
+curl -X DELETE -H "X-Chirpy-API-Key: $CHIRPY_API_KEY" \
+  http://127.0.0.1:54321/functions/v1/posts/10000000-0000-4000-8000-000000000001/like
+```
+
+With `ENABLE_DEV_SCENARIOS=true`, add `scenario=slow`, `error`, `empty`, or `duplicates` to a feed request.
+
+## Pagination
+
+Posts are ordered by `created_at DESC, id DESC`. Pass the opaque `nextCursor` back unchanged to load the next page;
+UUIDs break ties between posts with identical timestamps.
+
+## Create a post
+
+`POST /functions/v1/posts` accepts only a `text` string. The same endpoint is available at
+`/functions/v1/social-feed/posts`.
+
+```sh
+curl -X POST http://127.0.0.1:54321/functions/v1/posts \
+  -H 'Content-Type: application/json' \
+  -H "X-Chirpy-API-Key: $CHIRPY_API_KEY" \
+  -d '{"text":"Hello from Chirpy!"}'
+```
+
+Text is trimmed at both ends and must contain 1–300 Unicode code points after trimming. Internal whitespace and line
+breaks are preserved. Attachments, author IDs, and other extra fields are rejected.
+
+Success returns **201 Created** with a complete feed-style post, a database-generated ID and timestamp, no image, and
+zero likes. Each successful POST creates a separate post, including repeated requests.
+
+All clients post and like as Pip Sparrow (`@crumbclub`), the seeded `DEMO_USER_ID` profile. This profile must exist.
+Posting is limited to five posts per rolling minute and 50 per rolling day, shared across all app installations.
+
+Errors retain the existing `{ "error": { "code", "message", "requestID" } }` envelope:
+
+- **400 `invalid_request`**: malformed JSON, invalid text, or unsupported fields.
+- **401 `unauthorized`**: missing or incorrect personal API key.
+- **429 `rate_limit_exceeded`**: the shared posting limit was reached.
+- **405 `method_not_allowed`**: unsupported HTTP method.
+- **500 `internal_error`**: database or configuration failure, including a missing demo profile.
+
+For an existing local database, apply pending migrations without resetting its data:
+
+```sh
+supabase migration up --local
+```
+
+## Run the backend tests
+
+```sh
+deno task test
+deno task check
+deno fmt --check
+deno lint
+```
+
+The Deno suite injects a fake repository into the handler; it does not need a running database. To check database
+posting quotas and function permissions after applying local migrations, run:
+
+```sh
+supabase db query --local --file supabase/tests/demo_posting_limits.sql
+```
+
+The SQL check creates temporary test records inside a transaction and rolls them back.
+
+## Deploy the backend
+
+```sh
+supabase login
+supabase link --project-ref YOUR_PROJECT_REF
+supabase db push
+supabase functions deploy social-feed --no-verify-jwt
+supabase functions deploy feed --no-verify-jwt
+supabase functions deploy posts --no-verify-jwt
+supabase secrets set --env-file path/to/production.env
+# Include CHIRPY_API_KEY and DEMO_USER_ID; never upload your local service-role key.
+```
+
+Keep development scenarios disabled in production. `supabase db push` does not run `seed.sql`, so seed a hosted demo
+project separately only if you want the fictional content there.
+
+## The bird demo
+
+The fictional flock has 15 bird profiles and 120 posts grounded in bird behavior.
+
+Portraits are hosted in the public `chirpy-avatars` Supabase Storage bucket. The JPEGs in `supabase/assets/avatars/` are
+publishing sources, not bundled app assets. See the
+[portrait guide](https://github.com/samyanez94/Chirpy/blob/main/supabase/assets/README.md) for the cast, generation
+prompts, and publishing steps.
+
+Edit `supabase/demo/birds.json`, then regenerate the seed and the targeted update:
+
+```sh
+deno task demo:build
+deno task demo:check
+```
+
+For an existing database, use `supabase/demo/refresh-bird-demo.sql` instead of a reset. It updates only the known seeded
+profiles and posts, preserving timestamps, existing likes, and user-created posts. The fresh seed is still used by
+`supabase db reset` when intentionally starting over.
+
+See [App Overview](App-Overview) for app behavior and shared-demo limits.
