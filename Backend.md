@@ -4,8 +4,8 @@
 This page covers its design, API, configuration, local development, tests,
 deployment, and demo data. Run commands from the repository root.
 
-> Search implementation reviewed October 8, 2026, at local backend commit
-> `3e061aa`. Hosted deployment is pending.
+> Search backend commit `3e061aa` was deployed and verified on the hosted Chirpy
+> project on October 8, 2026.
 
 For the iOS client and the overall request flow, see
 [Architecture](Architecture). To configure and run the app, see
@@ -301,10 +301,26 @@ supabase secrets set --env-file path/to/production.env
 
 For the search release, apply `20261008000000_search_posts.sql` before deploying
 the functions. Deploy `search` for the standalone endpoint and redeploy
-`social-feed` for its alias. The existing app can keep using feed and post
+`social-feed` for its alias. Redeploy `feed` as well so the existing feed route
+rejects search-specific cursors. The existing app can keep using feed and post
 routes. The migration adds an index and function without resetting data.
-Publishing these docs does not deploy the hosted backend; confirm the migration
-and functions are deployed before calling hosted search.
+
+### Hosted verification
+
+Verified October 8, 2026, on the hosted Chirpy project:
+
+- The search migration is applied, the trigram index exists, and only
+  `service_role` can execute `search_posts`.
+- `search`, `social-feed`, and `feed` use the updated handler.
+- Search returned all 89 matching posts across 45 pages, matching the feed's
+  post fields and like state, with no duplicates or omissions.
+- The alias, case-insensitive matching, whitespace trimming, empty results, and
+  literal `%`, `_`, and backslash queries passed.
+- Twenty hosted error checks covered authentication, invalid queries and limits,
+  unsupported methods, malformed cursors, query mismatches, and feed/search
+  cursor separation.
+- Existing health and feed requests passed. All hosted verification requests
+  were read-only.
 
 Keep development scenarios disabled in production. `supabase db push` does not
 run `seed.sql`, so seed a hosted demo project separately only if you want the
