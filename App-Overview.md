@@ -41,7 +41,7 @@ an individual user. Public portrait downloads require no key.
 - New posts contain **1–300 Unicode code points** after trimming surrounding whitespace. Image attachments are not
   supported by the composer.
 - Posting is limited to **five posts per rolling minute and 50 per rolling day**, shared by the demo profile.
-- [Search](Backend#search) matches post text only; author names and handles are not searched. Queries may contain up to 300 Unicode code points after trimming.
+- [Search](Backend#search) matches post text only; author names and handles are not searched. Queries must contain 2–100 Unicode code points after trimming.
 - Accounts, replies, follows, notifications, and realtime updates are outside the current scope.
 - Pull-to-refresh replaces the feed with the latest first page; older pages load again as you scroll.
 

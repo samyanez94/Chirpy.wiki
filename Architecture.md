@@ -91,7 +91,7 @@ The public health endpoint requires no personal key.
 
 ## Backend
 
-The `feed`, `posts`, `search`, and `social-feed` Edge Functions share one HTTP handler. It checks the personal API key,
+The `feed`, `posts`, `search`, `profile`, and `social-feed` Edge Functions share one HTTP handler. It checks the personal API key,
 validates requests, and calls Postgres functions through an injected repository. Postgres stores profiles, posts, and
 likes; a public Storage bucket hosts bird portraits. Every client posts and likes as the configured demo profile.
 
@@ -101,6 +101,12 @@ responses reuse `SocialFeedPage`. Backend errors retain their code, message, and
 
 `search_posts` filters post text using a trigram index and returns the same post fields as the feed. Search-specific
 cursors bind the pagination position to the trimmed query and preserve Postgres timestamp precision.
+
+`GET /profile` resolves the current profile from `DEMO_USER_ID` and reads its four public fields
+using service-role column permissions. `GET /feed?profile_id=<uuid>` filters posts by author;
+like state remains relative to the viewer. New feed cursors bind the profile filter and retain
+Postgres timestamp precision; legacy cursors are accepted only for Home requests.
+These backend routes support the planned iOS Profile tab.
 
 See [Backend](Backend) for storage design, access controls, the API contract, local setup, tests, deployment, and
 demo-data maintenance.
@@ -138,7 +144,8 @@ supabase/
 
 Swift Testing covers feed and search state, cancellation, pagination, networking, shared list content, models, and likes. Deno tests cover the shared API handler
 using a fake repository. SQL checks in `supabase/tests/demo_posting_limits.sql` exercise posting limits against a local
-database. `supabase/tests/search_posts.sql` checks search matching, pagination, like state, and permissions. These serve
+database. `supabase/tests/search_posts.sql` checks search matching, pagination, like state, and permissions. `supabase/tests/feed_profile_filter.sql` checks author filtering and cursor ordering;
+`supabase/tests/current_profile_read.sql` executes profile reads under the service role. These serve
 different layers; handler tests alone do not verify the deployed database.
 
 See [Development](Development) for commands and configuration, and [App Overview](App-Overview) for app behavior and

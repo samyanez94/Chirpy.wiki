@@ -7,13 +7,16 @@ deployment, and demo data. Run commands from the repository root.
 > Search backend commit `3e061aa` was deployed and verified on the hosted Chirpy
 > project on October 8, 2026.
 
+> Profile backend commit `b20dfa6` was deployed and verified on the hosted Chirpy
+> project on October 8, 2026. The iOS Profile tab remains planned.
+
 For the iOS client and the overall request flow, see
 [Architecture](Architecture). To configure and run the app, see
 [Development](Development).
 
 ## Design and storage
 
-The `feed`, `posts`, `search`, and `social-feed` Edge Functions share one server
+The `feed`, `posts`, `search`, `profile`, and `social-feed` Edge Functions share one server
 implementation. `createHandler` accepts an injected `Repository` and
 environment, which lets handler tests run without a live database.
 
@@ -27,8 +30,9 @@ environment, which lets handler tests run without a live database.
 Database migrations define `feed_page`, `search_posts`, `create_post`, and
 `set_post_like`. Tables have row-level security enabled and no direct anonymous
 or authenticated access policies; the API calls restricted database functions as
-`service_role`. `DEMO_USER_ID` determines the shared posting and liking
-identity.
+`service_role`. The current-profile lookup reads only `id`, `username`, `display_name`, and `avatar_url`
+directly from `profiles`, using column-level SELECT grants for `service_role`.
+`DEMO_USER_ID` determines the current profile and shared posting and liking identity.
 
 `create_post` locks the demo profile while checking rolling posting quotas, so
 concurrent submissions share the same limit. Missing profiles and database
@@ -112,6 +116,7 @@ Paths below are relative to the Supabase base URL. All data routes require
 | -------- | ----------------------------------- | ------------------------------------------------- |
 | `GET`    | `/functions/v1/social-feed/health`  | Public health check; returns `{ "status": "ok" }` |
 | `GET`    | `/functions/v1/feed`                | Fetch a page of posts                             |
+| `GET`    | `/functions/v1/profile`             | Fetch the current profile                         |
 | `GET`    | `/functions/v1/search`              | Search post text with cursor pagination           |
 | `POST`   | `/functions/v1/posts`               | Create a text-only post                           |
 | `POST`   | `/functions/v1/posts/{postID}/like` | Set the shared demo profile's like                |
@@ -129,6 +134,41 @@ post includes `id`, `author`, `text`, `imageURL`, `createdAt`, `isLiked`, and
 `likeCount`. The author contains `id`, `username`, `displayName`, and
 `avatarURL`. Timestamps use UTC ISO-8601 strings; image and avatar URLs can be
 null.
+
+The optional `profile_id` UUID filters posts by author; omit it for the full Home feed.
+Empty or unknown profiles return **200** with an empty page. Empty, malformed, or repeated
+`profile_id` parameters return **400 `invalid_request`**; UUID casing is normalized.
+Like state is relative to the current viewer, regardless of the author filter.
+
+```text
+/functions/v1/feed?profile_id=<uuid>&limit=20
+```
+
+New feed cursors bind the profile filter and retain full database timestamp precision.
+Send `nextCursor` back unchanged with the same filter. Switching profiles, removing or
+adding a filter, or using a Search cursor returns **400 `invalid_cursor`**. Legacy feed
+cursors remain accepted only for unfiltered requests. These cursors identify continuation
+positions; they do not freeze the dataset.
+
+### Current profile
+
+`GET /functions/v1/profile` resolves `DEMO_USER_ID` on the server and returns:
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "username": "crumbclub",
+  "displayName": "Pip Sparrow",
+  "avatarURL": null
+}
+```
+
+The alias `/functions/v1/social-feed/profile` works identically. The endpoint works
+when the profile has no posts and does not accept a profile selector. Use the returned
+`id` with `/feed?profile_id=<id>` to load its posts. A missing configured profile or
+database failure returns **500 `internal_error`**; unsupported methods return **405
+`method_not_allowed`**. Missing or incorrect API keys return **401 `unauthorized`**.
+The iOS Profile tab has not been implemented yet.
 
 ### Search
 
@@ -279,6 +319,8 @@ like state, and function permissions after applying local migrations, run:
 ```sh
 supabase db query --local --file supabase/tests/demo_posting_limits.sql
 supabase db query --local --file supabase/tests/search_posts.sql
+supabase db query --local --file supabase/tests/feed_profile_filter.sql
+supabase db query --local --file supabase/tests/current_profile_read.sql
 ```
 
 The SQL checks create temporary test records inside transactions and roll them
@@ -295,6 +337,7 @@ supabase functions deploy social-feed --no-verify-jwt
 supabase functions deploy feed --no-verify-jwt
 supabase functions deploy posts --no-verify-jwt
 supabase functions deploy search --no-verify-jwt
+supabase functions deploy profile --no-verify-jwt
 supabase secrets set --env-file path/to/production.env
 # Include CHIRPY_API_KEY and DEMO_USER_ID; never upload your local service-role key.
 ```
@@ -304,6 +347,13 @@ the functions. Deploy `search` for the standalone endpoint and redeploy
 `social-feed` for its alias. Redeploy `feed` as well so the existing feed route
 rejects search-specific cursors. The existing app can keep using feed and post
 routes. The migration adds an index and function without resetting data.
+
+For the profile release, apply `20261008010000_filter_feed_by_profile.sql` and
+`20261008020000_current_profile_read.sql` before deploying `feed`, `profile`, and
+`social-feed`. The first replaces the feed RPC signature with an optional author filter
+and extends the author pagination index. Existing unfiltered RPC calls still work.
+The second grants the service role read access to the four profile fields; anonymous
+and authenticated table access stays disabled. Neither migration resets data.
 
 ### Hosted verification
 
@@ -321,6 +371,19 @@ Verified October 8, 2026, on the hosted Chirpy project:
   cursor separation.
 - Existing health and feed requests passed. All hosted verification requests
   were read-only.
+
+Profile release verification on October 8, 2026:
+
+- Both Profile migrations are applied; `feed`, `profile`, and `social-feed` were deployed.
+- `/profile` and its alias returned the same four-field profile for Pip Sparrow (`@crumbclub`).
+- All 11 current-profile posts were traversed with a page size of one, without duplicates or
+  omissions, and matched the author-filtered subset of the 123-post Home feed, including like state.
+- Filtered feed aliases, uppercase UUIDs, and unknown-profile empty results passed.
+- Authentication, unsupported methods, invalid and repeated profile filters, cursor filter
+  mismatches, feed/Search cursor separation, and legacy Home cursor compatibility passed.
+- Existing Search and health requests passed. All 39 hosted checks were read-only.
+- Local verification passed 26 handler tests, type checking, and lint. SQL checks covered
+  filtered feed pagination, existing Search and posting quotas, and actual service-role profile reads.
 
 Keep development scenarios disabled in production. `supabase db push` does not
 run `seed.sql`, so seed a hosted demo project separately only if you want the
