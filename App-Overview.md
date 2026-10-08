@@ -21,15 +21,6 @@ toolbar to compose a new one. After a successful post, the composer closes and t
 If the initial feed request fails, Home offers **Try Again**. If a refresh or a like request fails, posts already on
 screen remain unchanged. A failed submission keeps the composer open with the draft and an error alert.
 
-## The bird demo
-
-The seed includes **15 fictional bird profiles and 120 posts** grounded in bird behavior. Portraits load from a public
-Supabase Storage bucket. See the
-[portrait guide](https://github.com/samyanez94/Chirpy/blob/main/supabase/assets/README.md) for the cast and artwork.
-
-All app installations post and like as **Pip Sparrow (`@crumbclub`)**, the configured demo profile. Likes and posting
-limits are shared across installations; there are no separate user accounts.
-
 ## Data and access
 
 Posts and likes are stored in the backend. The app holds its loaded feed in memory and has no persistent offline feed.
