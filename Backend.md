@@ -10,6 +10,9 @@ deployment, and demo data. Run commands from the repository root.
 > Profile backend commit `b20dfa6` was deployed and verified on the hosted Chirpy
 > project on October 8, 2026.
 
+> Post deletion backend commit `28c0243` was deployed and verified on the hosted
+> Chirpy project on October 9, 2026.
+
 For the iOS client and the overall request flow, see
 [Architecture](Architecture). To configure and run the app, see
 [Development](Development).
@@ -27,12 +30,17 @@ environment, which lets handler tests run without a live database.
 | `likes`                         | One like per profile and post                       |
 | `chirpy-avatars` Storage bucket | Publicly readable bird portraits                    |
 
-Database migrations define `feed_page`, `search_posts`, `create_post`, and
+Database migrations define `feed_page`, `search_posts`, `create_post`, `delete_post`, and
 `set_post_like`. Tables have row-level security enabled and no direct anonymous
 or authenticated access policies; the API calls restricted database functions as
 `service_role`. The current-profile lookup reads only `id`, `username`, `display_name`, and `avatar_url`
 directly from `profiles`, using column-level SELECT grants for `service_role`.
 `DEMO_USER_ID` determines the current profile and shared posting and liking identity.
+
+`delete_post` checks the post ID and author ID in the same SQL delete statement.
+Only posts authored by the server's `DEMO_USER_ID` can be deleted through the API.
+Deleting a post permanently removes its row and cascades to all associated likes.
+It does not remove Storage image objects. Only `service_role` can execute the function.
 
 `create_post` locks the demo profile while checking rolling posting quotas, so
 concurrent submissions share the same limit. Missing profiles and database
@@ -119,6 +127,7 @@ Paths below are relative to the Supabase base URL. All data routes require
 | `GET`    | `/functions/v1/profile`             | Fetch the current profile                         |
 | `GET`    | `/functions/v1/search`              | Search post text with cursor pagination           |
 | `POST`   | `/functions/v1/posts`               | Create a text-only post                           |
+| `DELETE` | `/functions/v1/posts/{postID}`      | Delete the shared demo profile's own post         |
 | `POST`   | `/functions/v1/posts/{postID}/like` | Set the shared demo profile's like                |
 | `DELETE` | `/functions/v1/posts/{postID}/like` | Remove that like                                  |
 
@@ -284,7 +293,8 @@ POST creates a separate post, including repeated requests.
 All clients post and like as Pip Sparrow (`@crumbclub`), the seeded
 `DEMO_USER_ID` profile. This profile must exist. Posting is limited to five
 posts per rolling minute and 50 per rolling day, shared across all app
-installations.
+installations. Quotas count surviving posts, so deleting a recent post frees a
+slot in the applicable rolling windows.
 
 Errors retain the existing `{ "error": { "code", "message", "requestID" } }`
 envelope:
@@ -304,6 +314,41 @@ data:
 supabase migration up --local
 ```
 
+## Delete a post
+
+`DELETE /functions/v1/posts/{postID}` permanently deletes a post authored by the
+server's `DEMO_USER_ID`. The alias `/functions/v1/social-feed/posts/{postID}`
+works identically. Send `X-Chirpy-API-Key`; no request body is needed. The server
+determines the acting profile, and clients cannot select a different author.
+Chirpy uses one shared demo identity, so anyone with the API key acts as that profile.
+
+Set `POST_ID` to the UUID of a post created by the demo profile:
+
+```sh
+curl -i -X DELETE "http://127.0.0.1:54321/functions/v1/posts/$POST_ID" \
+  -H "X-Chirpy-API-Key: $CHIRPY_API_KEY"
+```
+
+Success returns **204 No Content** with an empty body. Associated likes are
+deleted automatically. Subsequent Home feed, profile feed, and search requests
+exclude the post. Deleting a recent post frees a posting-quota slot. Storage
+image objects are retained.
+
+Errors use the existing `{ "error": { "code", "message", "requestID" } }` envelope:
+
+| Condition | Status | Error code |
+| --- | --- | --- |
+| Missing, already deleted, or another profile's post | 404 | `post_not_found` |
+| Malformed post UUID | 400 | `invalid_request` |
+| Missing or incorrect personal API key | 401 | `unauthorized` |
+| Unsupported HTTP method | 405 | `method_not_allowed` |
+| Database failure | 500 | `internal_error` |
+
+UUID casing is normalized. Repeating a successful delete returns 404; the client
+can treat that as already gone. Ownership and existence failures intentionally
+use the same response. The backend is available; iOS deletion controls will
+follow separately.
+
 ## Run the backend tests
 
 ```sh
@@ -322,11 +367,18 @@ supabase db query --local --file supabase/tests/demo_posting_limits.sql
 supabase db query --local --file supabase/tests/search_posts.sql
 supabase db query --local --file supabase/tests/feed_profile_filter.sql
 supabase db query --local --file supabase/tests/current_profile_read.sql
+supabase db query --local --file supabase/tests/delete_post.sql
 ```
 
 The SQL checks create temporary test records inside transactions and roll them
 back. Handler tests use a fake repository; run the SQL checks to verify the
 actual database behavior.
+
+Deletion handler tests cover both route prefixes, authentication, UUID validation
+and normalization, unsupported methods, empty 204 responses, repeated deletion,
+unowned posts, database failures, and subsequent feed/search visibility.
+`delete_post.sql` checks database ownership enforcement, cascading likes, repeated
+deletion, feed/search visibility, restored posting quota, and permissions.
 
 ## Deploy the backend
 
@@ -355,6 +407,15 @@ For the profile release, apply `20261008010000_filter_feed_by_profile.sql` and
 and extends the author pagination index. Existing unfiltered RPC calls still work.
 The second grants the service role read access to the four profile fields; anonymous
 and authenticated table access stays disabled. Neither migration resets data.
+
+For the post deletion release, apply `20261009000000_delete_post.sql` before
+deploying `posts` and `social-feed`. Existing table access stays disabled. The
+migration adds the restricted `delete_post` function without resetting data.
+
+```sh
+supabase db push
+supabase functions deploy posts social-feed --use-api
+```
 
 ### Hosted verification
 
@@ -385,6 +446,18 @@ Profile release verification on October 8, 2026:
 - Existing Search and health requests passed. All 39 hosted checks were read-only.
 - Local verification passed 26 handler tests, type checking, and lint. SQL checks covered
   filtered feed pagination, existing Search and posting quotas, and actual service-role profile reads.
+
+Post deletion release verification on October 9, 2026:
+
+- `20261009000000_delete_post.sql` was applied to the hosted project; `posts` and
+  `social-feed` were deployed.
+- Both route prefixes passed live authentication and malformed-UUID checks.
+- Temporary posts were created and deleted through both prefixes. Deletion
+  returned an empty 204, and repeated deletion returned 404 `post_not_found`.
+  All temporary verification posts were removed.
+- Local verification passed all 30 handler tests, type checking, linting,
+  formatting, and transactional database assertions. The local database checks
+  included pending Search and profile-feed migrations and rolled everything back.
 
 Keep development scenarios disabled in production. `supabase db push` does not
 run `seed.sql`, so seed a hosted demo project separately only if you want the
