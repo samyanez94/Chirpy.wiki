@@ -8,7 +8,7 @@ deployment, and demo data. Run commands from the repository root.
 > project on October 8, 2026.
 
 > Profile backend commit `b20dfa6` was deployed and verified on the hosted Chirpy
-> project on October 8, 2026. The iOS Profile tab remains planned.
+> project on October 8, 2026.
 
 For the iOS client and the overall request flow, see
 [Architecture](Architecture). To configure and run the app, see
@@ -168,13 +168,14 @@ when the profile has no posts and does not accept a profile selector. Use the re
 `id` with `/feed?profile_id=<id>` to load its posts. A missing configured profile or
 database failure returns **500 `internal_error`**; unsupported methods return **405
 `method_not_allowed`**. Missing or incorrect API keys return **401 `unauthorized`**.
-The iOS Profile tab has not been implemented yet.
+The iOS Profile tab uses `ChirpyClient.fetchCurrentProfile()` to load the header, then
+`fetchPage(profileID:cursor:limit:)` to retrieve that profile’s posts.
 
 ### Search
 
 `GET /functions/v1/search?q=crumb&limit=20` searches post text across the
 database. The alias `/functions/v1/social-feed/search` works identically. The
-iOS app’s Search tab uses the standalone endpoint through `FeedClient.searchPosts`.
+iOS app’s Search tab uses the standalone endpoint through `ChirpyClient.searchPosts`.
 
 - `q` is required exactly once. Surrounding whitespace is trimmed; the remaining
   query must contain **2–100 Unicode code points** and no null characters.

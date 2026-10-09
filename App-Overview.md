@@ -8,10 +8,11 @@ pagination, and testing through a small iOS app backed by Supabase.
 | Feature         | How it works                                                       |
 | --------------- | ------------------------------------------------------------------ |
 | Browse the feed | Read the newest posts first; more load as you approach the end     |
+| View your profile | See your avatar, display name, username, and newest posts |
 | Search posts   | Use the Search tab to find matching post text; more results load as you scroll |
 | Open a post     | See its full text, optional image, timestamp, and likes            |
 | Create a post   | Open the composer from the Home toolbar and write a text-only post |
-| Like a post     | Toggle a like in the feed, search results, or post detail                           |
+| Like a post     | Toggle a like in Home, Search, Profile, or post detail                           |
 | Refresh         | Pull down to load the latest first page                            |
 
 ## How it works
@@ -29,9 +30,18 @@ visible with a retry button. Changing the query cancels the previous search; its
 If the initial feed request fails, Home offers **Try Again**. If a refresh or a like request fails, posts already on
 screen remain unchanged. A failed submission keeps the composer open with the draft and an error alert.
 
+Switch to **Profile** to see your avatar, display name, and username above your posts, newest first.
+The header and posts scroll together. Open a post to see its detail, toggle a like, and return to the loaded posts.
+More posts load as you approach the end; pull down to refresh the header and first page. An empty profile shows
+**No posts yet** beneath the header.
+
+Profile shows **Try Again** if the profile cannot load. If only the posts request fails, the header stays visible
+with a retry below it. Pagination failures keep existing posts visible and offer retry. A failed refresh keeps
+both the current header and posts.
+
 ## Data and access
 
-Posts and likes are stored in the backend. The app holds its loaded feed and search results in memory and has no persistent offline cache.
+Posts and likes are stored in the backend. The app holds its loaded Home, Search, and Profile content in memory and has no persistent offline cache.
 Data requests require a personal API key bundled into local builds. The key grants backend access; it does not identify
 an individual user. Public portrait downloads require no key.
 
@@ -43,7 +53,7 @@ an individual user. Public portrait downloads require no key.
 - Posting is limited to **five posts per rolling minute and 50 per rolling day**, shared by the demo profile.
 - [Search](Backend#search) matches post text only; author names and handles are not searched. Queries must contain 2–100 Unicode code points after trimming.
 - Accounts, replies, follows, notifications, and realtime updates are outside the current scope.
-- Pull-to-refresh replaces the feed with the latest first page; older pages load again as you scroll.
+- Pull-to-refresh replaces Home or Profile posts with the latest first page; older pages load again as you scroll.
 
 ## Learn more
 

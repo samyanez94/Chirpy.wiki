@@ -24,12 +24,14 @@ service-role key as the client key. For generating a local key, hosted configura
 
 ## Run the iOS tests
 
-Open the project in Xcode, pick an iPhone Simulator, and use **Product › Test** (`⌘U`). The test suite covers feed
-and search state, cancellation, pagination, networking, shared `PostListContent` operations, and likes.
+Open the project in Xcode, pick an iPhone Simulator, and use **Product › Test** (`⌘U`). The test suite covers Home,
+Search, and Profile state, cancellation, pagination, networking, shared `PostListContent` operations, and likes.
+`ProfileViewModelTests` includes profile-to-post request sequencing, partial-load retry, empty results, refresh failure,
+invalid-cursor recovery, and likes updated while pagination is in flight.
 
 ## Previews and code
 
-SwiftUI previews use `PreviewFeedClient` and sample models under `Chirpy/Chirpy/Preview Content` to show the UI without
+SwiftUI previews use `PreviewChirpyClient` and sample models under `Chirpy/Chirpy/Preview Content` to show the UI without
 calling the backend. See [Architecture](Architecture) for state ownership and test locations, or
 [App Overview](App-Overview) for app behavior.
 
@@ -41,3 +43,18 @@ calling the backend. See [Architecture](Architecture) for state ownership and te
 - Scroll through multiple pages and check that posts do not repeat.
 - Open a result, toggle a like, and return; loaded results and the updated like should be preserved.
 - With the backend unavailable, verify initial-load retry and pagination retry. A pagination failure should keep existing results visible.
+
+## Verify Profile in the app
+
+- Open Profile and check that the avatar, display name, and username appear above Posts.
+- Verify that only the current profile's posts appear, newest first.
+- Scroll through posts; the header and posts should share one scroll area, and posts should not repeat.
+- Tap one post and verify that only its detail opens. Toggle a like and return; the row and detail should agree.
+- Pull down to refresh the profile header and first page, including when there are no posts.
+- Use the Empty preview to verify that the header remains visible above **No posts yet**.
+- With the backend unavailable, check initial profile retry. If profile loading succeeds but posts fail, verify
+  that the header stays visible and retry reloads only the posts. Pagination failure should retain existing posts.
+- Check the Dark · Large Text preview and test VoiceOver readings for the profile name, username, and Posts heading.
+
+`ProfileView` includes Loaded, Empty, Error, and Dark · Large Text previews. These checks complement the model tests;
+they verify layout and interaction on a simulator or device.
