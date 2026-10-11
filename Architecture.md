@@ -5,9 +5,12 @@ and Supabase Edge Functions backed by Postgres and Storage.
 
 ## Request flow
 
-```text
-SwiftUI views → ChirpyClient → AuthenticatedHTTPClient / URLSession
-            → Edge Functions → Postgres
+```mermaid
+flowchart TD
+    Views["Views"] --> Client["ChirpyClient"]
+    Client --> HTTP["AuthenticatedHTTPClient + URLSession"]
+    HTTP --> API["Supabase Edge Functions"]
+    API --> Database["Postgres functions and tables"]
 ```
 
 `ChirpyApp` creates one client. `ChirpyRootView` gives Home, Search, and Profile separate
