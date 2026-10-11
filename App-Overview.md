@@ -1,63 +1,40 @@
 # App Overview
 
-**Chirpy is a social-feed demo where birds post about life in the flock.** It explores SwiftUI, concurrency, networking,
-pagination, and testing through a small iOS app backed by Supabase.
+Chirpy is a social-feed demo with a fictional flock of 15 birds and 120 seeded posts,
+including illustrated avatars and eight post images. Everyone uses one shared demo
+profile, Pip Sparrow (`@crumbclub`); no signup is required.
 
-## What you can do
+## Features
 
-| Feature         | How it works                                                       |
-| --------------- | ------------------------------------------------------------------ |
-| Browse the feed | Read the newest posts first; more load as you approach the end     |
-| View your profile | See your avatar, display name, username, and newest posts |
-| Search posts   | Use the Search tab to find matching post text; more results load as you scroll |
-| Open a post     | See its full text, optional image, timestamp, and likes            |
-| Create a post   | Open the composer from the Home toolbar and write a text-only post |
-| Like a post     | Toggle a like in Home, Search, Profile, or post detail                           |
-| Refresh         | Pull down to load the latest first page                            |
+| Feature | How it works |
+| --- | --- |
+| Home | Browse newest posts first, load more as you scroll, and pull to refresh |
+| Search | Find posts by their text, with paginated results |
+| Profile | View the current profile and its posts |
+| Post detail | Read the full text, optional image, timestamp, and likes |
+| Posting | Open the Home composer to create a text-only post |
+| Likes | Like or unlike a post from any tab or its detail |
+| Deletion | Open your own post's detail, choose Delete post, and confirm |
 
-## How it works
+Successful posting reloads Home. Deletion closes the detail and removes the post from
+that tab's loaded list. Each tab keeps its own posts; refresh other tabs to pick up changes.
 
-Start on Home. The app fetches the feed from the backend on each launch. Tap a post to open its detail, or use the
-toolbar to compose a new one. After a successful post, the composer closes and the feed reloads.
-
-Switch to **Search** and type a query. After a brief pause, the app searches post text and shows matching posts,
-newest first. Open a result to see its detail; returning preserves the loaded results. Clearing the query restores
-the search prompt. No matches show an empty-results message.
-
-If the initial search request fails, Search offers **Try Again**. If a later page fails, the existing results remain
-visible with a retry button. Changing the query cancels the previous search; its response cannot replace the new results.
-
-If the initial feed request fails, Home offers **Try Again**. If a refresh or a like request fails, posts already on
-screen remain unchanged. A failed submission keeps the composer open with the draft and an error alert.
-
-Switch to **Profile** to see your avatar, display name, and username above your posts, newest first.
-The header and posts scroll together. Open a post to see its detail, toggle a like, and return to the loaded posts.
-More posts load as you approach the end; pull down to refresh the header and first page. An empty profile shows
-**No posts yet** beneath the header.
-
-Profile shows **Try Again** if the profile cannot load. If only the posts request fails, the header stays visible
-with a retry below it. Pagination failures keep existing posts visible and offer retry. A failed refresh keeps
-both the current header and posts.
-
-## Data and access
-
-Posts and likes are stored in the backend. The app holds its loaded Home, Search, and Profile content in memory and has no persistent offline cache.
-Data requests require a personal API key bundled into local builds. The key grants backend access; it does not identify
-an individual user. Public portrait downloads require no key.
+Initial loading failures offer **Try Again**. Search and Profile also offer pagination
+retry while keeping existing posts visible. Failed refreshes and likes preserve the
+current content; failed submissions keep the draft open.
 
 ## Current limits
 
 - Requires **iOS 26.5 or later**.
-- New posts contain **1–300 Unicode code points** after trimming surrounding whitespace. Image attachments are not
-  supported by the composer.
-- Posting is limited to **five posts per rolling minute and 50 per rolling day**, shared by the demo profile.
-- [Search](Backend#search) matches post text only; author names and handles are not searched. Queries must contain 2–100 Unicode code points after trimming.
-- Accounts, replies, follows, notifications, and realtime updates are outside the current scope.
-- Pull-to-refresh replaces Home or Profile posts with the latest first page; older pages load again as you scroll.
+- Posts contain **1–300 Unicode code points** after trimming. The composer has no image uploads.
+- Posting allows **five posts per rolling minute and 50 per rolling day**, shared by the demo profile.
+- Search matches post text using case-insensitive literal substrings. Queries contain
+  **2–100 Unicode code points** after trimming; names and handles are not searched.
+- Loaded content stays in memory, with no persistent offline cache or realtime updates.
+- Accounts, replies, follows, and notifications are outside the current scope.
 
-## Learn more
+Data requests use a personal API key, which grants access to the shared demo rather
+than identifying a user. Avatar and post image downloads are public.
 
-- [Architecture](Architecture) — the main code responsibilities and request flow.
-- [Development](Development) — run and test the iOS app.
-- [Backend](Backend) — Supabase setup, the API, tests, and deployment.
-- [README](https://github.com/samyanez94/Chirpy#readme) — the project introduction.
+See [Development](Development) to run the app, [Architecture](Architecture) for the
+code structure, and [Backend](Backend) for the API.

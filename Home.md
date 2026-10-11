@@ -1,10 +1,11 @@
 # Chirpy Wiki
 
 Chirpy is a native iOS social-feed demo where birds post about life in the flock.
+It explores SwiftUI, concurrency, networking, pagination, and testing with a small Supabase backend.
 
-- [App Overview](App-Overview) — features, app behavior, the bird demo, and current limits.
-- [Architecture](Architecture) — SwiftUI state, networking, navigation, and the overall request flow.
-- [Development](Development) — configure, run, and test the iOS app.
-- [Backend](Backend) — Supabase design, API reference, local setup, tests, deployment, and demo-data maintenance.
+- [App Overview](App-Overview) — features and current limits.
+- [Architecture](Architecture) — state, navigation, and request flow.
+- [Development](Development) — run and test the iOS app.
+- [Backend](Backend) — local setup, API, tests, and deployment.
 
-Start with the [README](https://github.com/samyanez94/Chirpy#readme) for a quick introduction.
+See the [README](https://github.com/samyanez94/Chirpy#readme) for an introduction and screenshot.

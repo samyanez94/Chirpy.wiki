@@ -1,60 +1,43 @@
 # Development
 
-Run and test the iOS app. For Supabase setup, API examples, backend tests, and deployment, see [Backend](Backend).
-Run commands from the repository root.
+Run commands from the repository root. The app uses the hosted Supabase backend by
+default; [running it locally](Backend#run-the-backend-locally) is optional.
 
 ## Run the app
 
-You will need a recent Xcode version that supports the project's iOS 26.5 deployment target.
+1. Use an Xcode version that supports the project's **iOS 26.5** deployment target.
+2. Copy `Chirpy/Configuration/LocalConfiguration.example.plist` to
+   `Chirpy/Chirpy/LocalConfiguration.plist`.
+3. Set `ChirpyAPIKey` to the personal API key configured on the backend.
+4. Open `Chirpy/Chirpy.xcodeproj`, select the `Chirpy` scheme and an iPhone Simulator, then run.
 
-Configure the personal API key below, then open `Chirpy/Chirpy.xcodeproj`, choose an iPhone Simulator, and run. The app
-uses the hosted Supabase project by default; running the backend locally is optional.
+The copied plist is Git-ignored. Its key is embedded in the build, so keep the key and
+build private. Never put a Supabase service-role key in the app. See
+[Backend: Personal API key](Backend#personal-api-key) for key setup and rotation.
 
-For a local backend, set `AppConfiguration.baseURL` in `Chirpy/Chirpy/AppConfiguration.swift` to
-`http://127.0.0.1:54321` for the Simulator, or your Mac's local network address for a physical device.
+For a local backend, change `AppConfiguration.baseURL` in
+`Chirpy/Chirpy/AppConfiguration.swift` to `http://127.0.0.1:54321` for the Simulator,
+or your Mac's local network address for a physical device.
 
-## Personal API key
+## Tests and previews
 
-Copy `Chirpy/Configuration/LocalConfiguration.example.plist` to `Chirpy/Chirpy/LocalConfiguration.plist` and set
-`ChirpyAPIKey` to the personal API key configured on the backend. The copied file is Git-ignored.
+In Xcode, choose an iPhone Simulator and use **Product › Test** (`⌘U`). Swift Testing
+covers loading, cancellation, pagination, likes, deletion, shared profile state,
+networking, and models with fake clients.
 
-The key is embedded in the app; do not distribute a build containing your personal key. Never use a Supabase
-service-role key as the client key. For generating a local key, hosted configuration, and rotation, see
-[Backend: Personal API key](Backend#personal-api-key).
+SwiftUI previews use `PreviewChirpyClient` and sample models under
+`Chirpy/Chirpy/Preview Content`, without calling the backend. Use the available loaded,
+empty, error, dark, and large-text previews to check layout.
 
-## Run the iOS tests
+## Quick manual check
 
-Open the project in Xcode, pick an iPhone Simulator, and use **Product › Test** (`⌘U`). The test suite covers Home,
-Search, and Profile state, cancellation, pagination, networking, shared `PostListContent` operations, and likes.
-`ProfileViewModelTests` includes profile-to-post request sequencing, partial-load retry, empty results, refresh failure,
-invalid-cursor recovery, and likes updated while pagination is in flight.
+- Browse Home, open a detail, toggle a like, scroll through more posts, and refresh.
+- Create a post; check that Home reloads and a failed submission preserves the draft.
+- Search, change the query quickly, and clear it. Check empty results and pagination.
+- Open Profile; check the header, author-filtered posts, empty state, and refresh.
+- Delete one of your own posts from detail. Check confirmation, return to the list,
+  and removal after refreshing other tabs. Other birds' posts should have no delete action.
+- Check retry behavior with the backend unavailable, plus large text, dark mode, and VoiceOver.
 
-## Previews and code
-
-SwiftUI previews use `PreviewChirpyClient` and sample models under `Chirpy/Chirpy/Preview Content` to show the UI without
-calling the backend. See [Architecture](Architecture) for state ownership and test locations, or
-[App Overview](App-Overview) for app behavior.
-
-## Verify search in the app
-
-- Open Search, type a query, and check that matching posts appear after the debounce.
-- Change the query quickly and clear it; old results should not replace the new search.
-- Search for text with no matches and verify the empty-results message.
-- Scroll through multiple pages and check that posts do not repeat.
-- Open a result, toggle a like, and return; loaded results and the updated like should be preserved.
-- With the backend unavailable, verify initial-load retry and pagination retry. A pagination failure should keep existing results visible.
-
-## Verify Profile in the app
-
-- Open Profile and check that the avatar, display name, and username appear above Posts.
-- Verify that only the current profile's posts appear, newest first.
-- Scroll through posts; the header and posts should share one scroll area, and posts should not repeat.
-- Tap one post and verify that only its detail opens. Toggle a like and return; the row and detail should agree.
-- Pull down to refresh the profile header and first page, including when there are no posts.
-- Use the Empty preview to verify that the header remains visible above **No posts yet**.
-- With the backend unavailable, check initial profile retry. If profile loading succeeds but posts fail, verify
-  that the header stays visible and retry reloads only the posts. Pagination failure should retain existing posts.
-- Check the Dark · Large Text preview and test VoiceOver readings for the profile name, username, and Posts heading.
-
-`ProfileView` includes Loaded, Empty, Error, and Dark · Large Text previews. These checks complement the model tests;
-they verify layout and interaction on a simulator or device.
+For code responsibilities, see [Architecture](Architecture). Backend tests and deployment
+commands live on [Backend](Backend).
