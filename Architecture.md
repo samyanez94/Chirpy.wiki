@@ -5,8 +5,8 @@ screen state; the backend owns persisted posts, likes, identity, and validation.
 
 ## Follow a request
 
-When you tap Like, the screen delegates the action to its model. The client sends the
-request, the server applies it, and the returned like state and count update the screen.
+When you tap Like, the screen’s model sends a request through the client. The server records
+your like and returns the updated count and like state. The model uses both to update the post.
 
 ```mermaid
 flowchart TD
@@ -37,9 +37,8 @@ each with its own `NavigationStack`, and shares a `CurrentProfileStore` through 
 | `ChirpyClient` / `ChirpyServicing` | API operations, decoding, and an injectable boundary for tests/previews |
 | `AuthenticatedHTTPClient` / `HTTPClient` | Add the API key and delegate transport to URLSession |
 
-A detail screen resolves its post from the originating tab's list. Updating that list keeps
-the row and detail aligned. Lists in other tabs remain independent; sharing the profile does
-not make their post data a shared cache.
+A detail screen reads its post from the tab that opened it. A like or deletion updates that
+tab’s row and detail together. Other tabs have their own lists and pick up the change on refresh.
 
 Search replaces its model when the query changes, while SwiftUI cancels the previous debounce
 task. Posting replaces Home's model so it loads a fresh first page.
@@ -69,9 +68,11 @@ ViewModels expose read-only `StateFlow`. They collect repository changes so succ
 and deletions reach loaded screens. The repository is shared within the app process; this is
 not a realtime subscription to changes from other devices.
 
-Navigation uses explicit destinations rather than a navigation framework. ViewModels retain
-screen state across rotation; `rememberSaveable` and saved tab content handle selected-tab and
-list state. Process recreation reloads server data; drafts are not persisted to disk.
+Navigation 3’s `NavDisplay` renders the back stack held by `SocialViewModel`. The timeline is
+the starting destination. Opening the composer or a post detail adds a destination above it.
+Home, Search, and Profile are tabs within the timeline, each with its own feed model and saved
+list position. ViewModels retain screen state across rotation. After process recreation, the
+app reloads server data and any unsaved draft is lost.
 
 Start with [AppContainer](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/app/AppContainer.kt),
 [SocialRoute](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/social/SocialRoute.kt),
@@ -84,8 +85,7 @@ The `feed`, `posts`, `search`, and `profile` entry points reuse the handler in
 The handler validates HTTP requests; its repository uses Postgres functions and tables.
 Storage serves public artwork.
 
-The apps share an API contract while keeping their own UI and state-management code.
-Each implementation uses the tools of its platform.
+See [Backend](Backend#api-reference) for the routes and response fields both clients consume.
 
 Continue with [Design Notes](Design-Notes) for the edge cases, or [Development](Development)
 for setup and tests.

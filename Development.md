@@ -1,9 +1,12 @@
 # Development
 
-Pick the platform you want to explore. You can run either client against the hosted demo;
-you only need a local backend when working on the API or your own demo data.
+Both clients run against the hosted demo by default. Start with [Run Android](#run-android) or
+[Run iOS](#run-ios) after cloning the repository. To work on the API or your own demo data,
+[connect to a local backend](#connect-to-a-local-backend).
 
 ## Start here
+
+Clone the repository. The platform setup steps below assume you’re in its root directory.
 
 ```sh
 git clone https://github.com/samyanez94/Chirpy.git
@@ -80,7 +83,9 @@ local-network access and a development-only transport exception for your machine
 
 Tests use controlled clients or repositories rather than production credentials.
 
-**iOS**, from the repository root:
+### iOS checks
+
+From the repository root, replace the destination name with an installed iPhone simulator.
 
 ```sh
 xcrun swift-format lint --strict --recursive ios/Chirpy ios/ChirpyTests
@@ -91,7 +96,9 @@ xcodebuild test -project ios/Chirpy.xcodeproj -scheme Chirpy \
 In Xcode, **Product → Test** works too. Swift Testing covers model behavior, requests,
 pagination, mutations, and cancellation with fake clients.
 
-**Android**, from `android/`:
+### Android checks
+
+From `android/`, choose the task for the change you’re testing.
 
 ```sh
 ./gradlew format
@@ -109,7 +116,9 @@ pagination, mutations, and cancellation with fake clients.
 JVM tests use coroutine test dispatchers, controlled repositories, and MockWebServer. Compose tests
 exercise screen behavior. Prefer focused behavioral tests over checking private methods or maximizing coverage.
 
-For backend checks, see [Backend: Run the backend tests](Backend#run-the-backend-tests).
+### Backend checks
+
+Run the [handler and database tests](Backend#run-the-backend-tests) when changing the API or its storage.
 
 ## Troubleshooting
 

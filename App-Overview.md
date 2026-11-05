@@ -1,8 +1,8 @@
 # App Overview
 
-Meet Pip Sparrow and the flock: 15 fictional birds, 120 seeded posts, illustrated avatars,
-and eight post images. Both native apps connect to the same API and use Pip's shared demo
-profile, `@crumbclub`. There is no sign-up or individual account.
+Open Chirpy on iOS or Android and you’re already posting as Pip Sparrow (`@crumbclub`). Both apps
+use the same API and shared demo profile. The flock starts with 15 fictional birds, 120 seeded
+posts, illustrated avatars, and eight post images.
 
 ## What you can do
 
@@ -16,22 +16,20 @@ profile, `@crumbclub`. There is no sign-up or individual account.
 | Likes | Like or unlike posts from a timeline or detail screen |
 | Deletion | Delete the shared profile's own posts after confirmation |
 
-Posts made in either app belong to the same demo profile. Changes from another device
-appear when data is fetched again; Chirpy does not subscribe to realtime server updates.
+If you post from one device, refresh the feed on the other to see it.
 
 ## Two native experiences
 
-The core features are shared, but the clients do not use identical state or navigation code.
+The same actions work on both platforms. Where you start them and when other tabs update differ.
 
 | Behavior | iOS | Android |
 | --- | --- | --- |
-| Navigation | Each tab has its own navigation stack; composition opens as a sheet | Saved tab state with explicit timeline, composer, and detail destinations |
+| Navigation | Each tab has its own navigation stack; composition opens as a sheet | Navigation 3 displays the timeline, composer, and post detail. Switching tabs preserves tab state |
 | Create a post | The Home toolbar opens the composer; success replaces Home's model and reloads it | The timeline's New post action opens the composer; success triggers loaded feed models to refresh |
 | Likes and deletion | Update the originating tab's list and detail; other tabs pick up changes on refresh | Successful mutations are shared across loaded timelines and the open detail |
 | Failure feedback | Initial errors offer retry; Search/Profile expose pagination retry. Home refresh/like failures retain content without an error banner | Initial and pagination errors offer retry; feed refresh/like failures use snackbars |
 
-Failed submissions keep the draft available for retry on both platforms. These are native
-implementations of the same demo, not a promise of pixel-for-pixel or lifecycle parity.
+If publishing fails, both apps keep your draft open so you can try again.
 
 ## Requirements and limits
 
@@ -48,5 +46,5 @@ The Chirpy API key grants access to the shared demo; it does not identify a pers
 Avatar and post images are public downloads. See [Backend](Backend#personal-api-key)
 for the distinction between the app's key and server credentials.
 
-Next: [run an app](Development), [explore the architecture](Architecture), or
-[read the design notes](Design-Notes).
+For implementation details, see [Architecture](Architecture) and [Design Notes](Design-Notes).
+To run either app, follow [Development](Development).

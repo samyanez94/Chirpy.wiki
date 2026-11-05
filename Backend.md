@@ -3,8 +3,9 @@
 The iOS and Android apps use the same Supabase Postgres database, Storage artwork, and
 Deno Edge Functions. Both act as the shared profile selected by `DEMO_USER_ID`.
 
-This page is the reference for running or changing that backend. For client configuration,
-start with [Development](Development).
+To develop locally, [start the backend](#run-the-backend-locally) and [try a request](#try-the-api).
+The [API reference](#api-reference) covers routes, pagination, and error responses. For app
+configuration, follow [Development](Development#connect-to-a-local-backend).
 
 **Command locations:** run Supabase CLI commands from the repository root. Run Deno tasks
 from `supabase/`, or use `deno task --config supabase/deno.json <task>` from the root.
@@ -32,10 +33,15 @@ for case-insensitive substring matching.
 
 ## Personal API key
 
-All data routes require `X-Chirpy-API-Key`; health is public. This key grants access
-to the shared demo, not an individual account. Generate a dedicated key with
-`openssl rand -hex 32` and use the same value for the backend's `CHIRPY_API_KEY` and
-iOS's `ChirpyAPIKey` and Android's `CHIRPY_API_KEY` ([client setup](Development)).
+The health route is public. All data routes require the shared demo key in the
+`X-Chirpy-API-Key` header. Generate a dedicated key with `openssl rand -hex 32` and set
+the same value in each location.
+
+| Location | Setting |
+| --- | --- |
+| Backend function environment | `CHIRPY_API_KEY` |
+| iOS local configuration plist | `ChirpyAPIKey` |
+| Android `chirpy.properties` | `CHIRPY_API_KEY` |
 
 Local env files, the iOS plist, and Android's `chirpy.properties` are Git-ignored.
 The client key is bundled into app builds; this shared-demo gate is not a user-authentication
@@ -54,7 +60,7 @@ ENABLE_DEV_SCENARIOS=true
 ALLOWED_ORIGIN=
 ```
 
-Generate your key with `openssl rand -hex 32`. Remove the template's blank `SUPABASE_URL`
+Use the [shared demo key](#personal-api-key) for `CHIRPY_API_KEY`. Remove the template's blank `SUPABASE_URL`
 and `SUPABASE_SERVICE_ROLE_KEY` entries: the Supabase Edge runtime supplies these server
 values. Do not substitute the emulator's host address into the function's server configuration.
 [Supabase's environment-variable reference](https://supabase.com/docs/guides/functions/secrets)
@@ -84,7 +90,7 @@ enabled, feed requests accept `scenario=slow`, `error`, `empty`, or `duplicates`
 
 ## API reference
 
-Paths are relative to the Supabase base URL. Data routes also work under
+Use the HTTP method and path below with your Supabase base URL. Data routes also work under
 `/functions/v1/social-feed`, such as `/functions/v1/social-feed/feed`.
 
 | Method | Path | Result |
@@ -168,7 +174,8 @@ Errors return `{ "error": { "code", "message", "requestID" } }` and an `x-reques
 
 ## Try the API
 
-Set `CHIRPY_API_KEY` in your shell to the configured personal key.
+Set `CHIRPY_API_KEY` in your shell to the shared demo key. The first request checks the local
+server, the second searches for “crumb,” and the third creates a post as Pip in the seeded demo.
 
 ```sh
 curl http://127.0.0.1:54321/functions/v1/social-feed/health
