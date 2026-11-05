@@ -128,7 +128,36 @@ Run the relevant checks, then try the affected user flow. For UI changes, includ
 large text, and VoiceOver or TalkBack. For request changes, try loading, retry, and an unavailable backend.
 Check creation, deletion, and tab updates according to each client's behavior in [App Overview](App-Overview).
 
-GitHub Actions validates iOS, Android, and the backend on pull requests and pushes to `main`.
-The checks are **iOS validation**, **Android validation**, **Android UI tests**, and **Supabase validation**.
-CI does not publish apps or deploy the backend; reports are retained as workflow artifacts for seven days.
-The [workflows](https://github.com/samyanez94/Chirpy/tree/main/.github/workflows) define exact tool versions and commands.
+## Continuous integration
+
+GitHub Actions validates all three projects on pull requests, pushes to `main`, and manual runs.
+New pushes cancel superseded runs for the same workflow and branch. CI uses no production secrets
+and does not deploy the backend or publish apps.
+
+| Check | Validation | Local equivalent |
+| --- | --- | --- |
+| Supabase validation | Type checks, lint, unit tests, demo data, fresh migrations/seed, SQL integration tests | In `supabase/`: `deno task verify`, then `deno task test:db` against a running local stack |
+| iOS validation | Swift formatting, simulator tests, Release compilation | The iOS checks above, plus the Release build below |
+| Android validation | Formatting, detekt, lint, JVM tests, debug and optimized Release APKs | In `android/`: `./gradlew fullValidation` |
+| Android UI tests | Compose tests on an API 35 emulator | In `android/`: `./gradlew connectedDebugAndroidTest` |
+
+To check the iOS Release build from the repository root:
+
+```sh
+xcodebuild build -project ios/Chirpy.xcodeproj -scheme Chirpy \
+  -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+```
+
+CI also passes `CODE_SIGNING_ALLOWED=NO` to the simulator test command. It selects Xcode 26.6
+and reuses an available iOS 26.5 runtime and iPhone simulator, preferring iPhone 17 Pro.
+It downloads the runtime or creates a simulator only when needed. The iOS tests use stubbed
+clients and omit the optional local API-key configuration; backend SQL tests use an ephemeral
+local database. Client tests do not require a hosted backend.
+
+Test reports and failure diagnostics are retained as workflow artifacts for seven days.
+The [workflows](https://github.com/samyanez94/Chirpy/tree/main/.github/workflows) define exact
+tool versions and commands, with action revisions pinned.
+
+For maintainers: configure the four checks above as required in `main` branch protection after
+they have run successfully. Workflow files alone do not enforce merge restrictions. Keep required
+workflows running on every pull request; path filters can leave required checks pending.
