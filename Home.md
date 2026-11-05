@@ -1,19 +1,14 @@
-# Welcome to Chirpy
+# Chirpy Wiki
 
-Chirpy is a little social network for a fictional flock of birds. It has two native apps—
-**SwiftUI on iOS** and **Kotlin + Jetpack Compose on Android**—sharing one Supabase backend.
+Chirpy is a little social network for a fictional flock of birds. Its two native apps use
+SwiftUI on iOS and Kotlin with Jetpack Compose on Android. Both share one Supabase backend.
+As Pip Sparrow (`@crumbclub`), you can browse the flock’s feed, like a post, or write one of your own.
 
-This Wiki explains how to run the apps, how the pieces fit together, and what makes a
-seemingly simple feed interesting to build. You don't need to read the whole codebase first.
+- [App Overview](App-Overview) — explore the feed, features, limits, and platform differences.
+- [Architecture](Architecture) — follow a request from either native client to the shared API.
+- [Backend](Backend) — run the API locally, explore its endpoints, test changes, and deploy.
+- [Design Notes](Design-Notes) — see how Chirpy handles pagination, concurrent updates, and Unicode character counts.
+- [Development](Development) — set up and run the iOS or Android app.
 
-## Where would you like to start?
-
-- **Try the app:** [Development](Development) walks through setup for either platform.
-- **See what it does:** [App Overview](App-Overview) covers features, limits, and platform differences.
-- **Find your way around the code:** [Architecture](Architecture) follows a request through both clients.
-- **Explore the tricky parts:** [Design Notes](Design-Notes) explains pagination, concurrent updates, and Unicode.
-- **Work on the API:** [Backend](Backend) covers local setup, endpoints, testing, and deployment.
-
-The [project README](https://github.com/samyanez94/Chirpy#readme) is the quick introduction.
-The Wiki describes the implementation on `main`; proposed changes in open pull requests
-are not treated as shipped behavior.
+See the [README](https://github.com/samyanez94/Chirpy#readme) for an introduction and screenshots.
+The Wiki describes the implementation on `main`. Changes proposed in open pull requests are documented here once they ship.
