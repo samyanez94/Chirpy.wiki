@@ -1,5 +1,6 @@
 - [Home](Home)
 - [App Overview](App-Overview)
-- [Architecture](Architecture)
 - [Development](Development)
+- [Architecture](Architecture)
+- [Design Notes](Design-Notes)
 - [Backend](Backend)

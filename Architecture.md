@@ -1,73 +1,91 @@
 # Architecture
 
-Chirpy uses SwiftUI and Observation for the app, an injected HTTP client for networking,
-and Supabase Edge Functions backed by Postgres and Storage.
+Chirpy has two native clients and one shared HTTP API. The clients own presentation and
+screen state; the backend owns persisted posts, likes, identity, and validation.
 
-## Request flow
+## Follow a request
+
+When you tap Like, the screen delegates the action to its model. The client sends the
+request, the server applies it, and the returned like state and count update the screen.
 
 ```mermaid
 flowchart TD
-    Views["Views"] --> Client["ChirpyClient"]
-    Client --> HTTP["AuthenticatedHTTPClient + URLSession"]
-    HTTP --> API["Supabase Edge Functions"]
-    API --> Database["Postgres functions and tables"]
+    IOS["iOS: SwiftUI views and observable models"] --> Client["ChirpyClient and HTTP transport"]
+    Android["Android: Compose screens and ViewModels"] --> Repository["SocialRepository and Retrofit"]
+    Client --> API["Shared Supabase Edge Functions"]
+    Repository --> API
+    API --> Database["Postgres: profiles, posts, likes"]
+    IOS --> Images["Public images in Supabase Storage"]
+    Android --> Images
 ```
 
-`ChirpyApp` creates one client. `ChirpyRootView` gives Home, Search, and Profile separate
-navigation stacks and shares a `CurrentProfileStore` through the environment. That store
-loads the server-selected identity and supplies the Profile header and deletion ownership checks.
+Both apps send `X-Chirpy-API-Key` on data requests. Public images use separate image-loading
+paths. Neither mobile app needs a Supabase service-role key.
 
-## App state
+## iOS implementation
 
-The observable stores and view models run on the main actor. Each tab owns its loaded
-posts; sharing the current profile does not synchronize post lists across tabs.
+`ChirpyApp` constructs the client. `ChirpyRootView` creates Home, Search, and Profile tabs,
+each with its own `NavigationStack`, and shares a `CurrentProfileStore` through the environment.
 
 | Piece | Responsibility |
 | --- | --- |
-| `CurrentProfileStore` | Load, retry, and refresh the shared identity |
-| `FeedViewModel` | Home loading, refresh, pagination, and likes |
-| `SearchViewModel` | Results for one fixed query, pagination, and likes |
-| `ProfileViewModel` | Posts for the profile ID supplied by the shared store |
-| `PostListContent` | Deduplicate pages, apply likes, remove posts, and detect the pagination threshold |
-| `PostComposerView` | Draft, text validation, and submission errors |
-| `PostDeletionModel` | Deletion request state and errors for one detail screen |
+| `CurrentProfileStore` | Load and refresh the server-selected identity |
+| `FeedViewModel`, `SearchViewModel`, `ProfileViewModel` | Main-actor, observable state for each timeline |
+| `PostListContent` | Loaded posts, deduplication, cursor state, likes, and local removal |
+| `PostComposerView` | Draft, validation, submission, and failure presentation |
+| `PostDeletionModel` | Deletion request state for a detail screen |
+| `ChirpyClient` / `ChirpyServicing` | API operations, decoding, and an injectable boundary for tests/previews |
+| `AuthenticatedHTTPClient` / `HTTPClient` | Add the API key and delegate transport to URLSession |
 
-Search waits 300 milliseconds after input changes. A new query gets a new model, so
-an older response cannot replace its results. Successful creation similarly replaces
-Home's model and reloads the feed.
+A detail screen resolves its post from the originating tab's list. Updating that list keeps
+the row and detail aligned. Lists in other tabs remain independent; sharing the profile does
+not make their post data a shared cache.
 
-The app requests 20 posts per page and starts loading more near the last five rows.
-The backend orders posts by timestamp and UUID and returns an opaque cursor. Request
-guards prevent overlapping loads; cancellation and cursor checks keep stale results
-from being applied. Failed refreshes keep existing content, and invalid cursors trigger
-a first-page refresh.
+Search replaces its model when the query changes, while SwiftUI cancels the previous debounce
+task. Posting replaces Home's model so it loads a fresh first page.
 
-Profile loads its header from the shared store and its posts separately. A posts failure
-keeps the header visible. Pull-to-refresh refreshes the identity, then its posts.
+Start with [ChirpyRootView](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/ChirpyRootView.swift),
+then explore [Features](https://github.com/samyanez94/Chirpy/tree/main/ios/Chirpy/Features),
+[Models](https://github.com/samyanez94/Chirpy/tree/main/ios/Chirpy/Models), and
+[Networking](https://github.com/samyanez94/Chirpy/tree/main/ios/Chirpy/Networking).
 
-Post detail resolves a UUID from the originating tab's loaded list. Likes use the
-server's returned state and count, so the row and detail agree. Deletion requires
-confirmation, removes the post from that list, and excludes it from older in-flight
-responses. Other tabs pick up changes on refresh.
+## Android implementation
 
-## Networking and backend
+The app stays in one Gradle module. `AppContainer` constructs the repository, and dependencies
+are passed through constructors. Route composables collect state with lifecycle awareness;
+screens receive state and callbacks rather than performing network requests.
 
-`ChirpyServicing` lets views, tests, and previews use interchangeable clients.
-`HTTPClient` separates requests from transport. `AuthenticatedHTTPClient` adds
-`X-Chirpy-API-Key`, and `ChirpyClient` handles JSON, timestamps, and API errors.
-`AppConfiguration` provides the base URL and reads the key from a Git-ignored plist.
+| Piece | Responsibility |
+| --- | --- |
+| `SocialRoute` | Tab selection, saved tab content, navigation, and callback wiring |
+| `FeedViewModel` / `FeedUiState` | Home, Search, and Profile pagination using a `FeedMode` |
+| `SocialViewModel` | Profile presentation, composer state, detail state, and navigation actions |
+| `SocialRepository` / `NetworkFeedRepository` | Data access, shared profile state, and post-change events |
+| `PostMutationCoordinator` | Serialize likes/deletion for the same post while allowing other posts to proceed |
+| `core/network` DTOs | Keep API serialization separate from application models |
+| `core/ui` | Shared post rendering, image loading, theme, and relative dates |
 
-The `feed`, `posts`, `search`, `profile`, and `social-feed` Edge Functions share a handler
-and repository. The handler validates requests; the repository reads the current profile
-and calls restricted Postgres functions for feed, search, creation, deletion, and likes.
-The service-role key stays on the server. Storage hosts public avatars and post images.
+ViewModels expose read-only `StateFlow`. They collect repository changes so successful likes
+and deletions reach loaded screens. The repository is shared within the app process; this is
+not a realtime subscription to changes from other devices.
 
-## Code and tests
+Navigation uses explicit destinations rather than a navigation framework. ViewModels retain
+screen state across rotation; `rememberSaveable` and saved tab content handle selected-tab and
+list state. Process recreation reloads server data; drafts are not persisted to disk.
 
-- [Features](https://github.com/samyanez94/Chirpy/tree/main/Chirpy/Chirpy/Features) — screens and view models.
-- [Models](https://github.com/samyanez94/Chirpy/tree/main/Chirpy/Chirpy/Models) — posts, profiles, shared identity, and list content.
-- [Networking](https://github.com/samyanez94/Chirpy/tree/main/Chirpy/Chirpy/Networking) — API client and HTTP transport.
-- [ChirpyTests](https://github.com/samyanez94/Chirpy/tree/main/Chirpy/ChirpyTests) — Swift Testing with fake clients.
-- [supabase](https://github.com/samyanez94/Chirpy/tree/main/supabase) — functions, migrations, SQL checks, and demo assets.
+Start with [AppContainer](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/app/AppContainer.kt),
+[SocialRoute](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/social/SocialRoute.kt),
+and [NetworkFeedRepository](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/core/network/NetworkFeedRepository.kt).
 
-See [Development](Development) and [Backend](Backend) for test commands and setup.
+## The shared backend
+
+The `feed`, `posts`, `search`, and `profile` entry points reuse the handler in
+[`supabase/functions/social-feed`](https://github.com/samyanez94/Chirpy/tree/main/supabase/functions/social-feed).
+The handler validates HTTP requests; its repository uses Postgres functions and tables.
+Storage serves public artwork.
+
+The apps share an API contract while keeping their own UI and state-management code.
+Each implementation uses the tools of its platform.
+
+Continue with [Design Notes](Design-Notes) for the edge cases, or [Development](Development)
+for setup and tests.

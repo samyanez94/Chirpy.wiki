@@ -1,7 +1,17 @@
 # Backend
 
-Chirpy uses Supabase Postgres, Storage, and Deno Edge Functions. All clients act as one
-shared profile selected by `DEMO_USER_ID`. Run commands from the repository root.
+The iOS and Android apps use the same Supabase Postgres database, Storage artwork, and
+Deno Edge Functions. Both act as the shared profile selected by `DEMO_USER_ID`.
+
+This page is the reference for running or changing that backend. For client configuration,
+start with [Development](Development).
+
+**Command locations:** run Supabase CLI commands from the repository root. Run Deno tasks
+from `supabase/`, or use `deno task --config supabase/deno.json <task>` from the root.
+The examples use **Supabase CLI 2.115.0** and **Deno 2.9.5**, matching the repository's CI.
+Check `supabase --version` before following deployment instructions: CLI v3 changes command
+targeting and hosted confirmations. See the [official migration notes](https://supabase.com/changelog/supabase-cli-v3)
+if you use v3; the commands below are for the pinned v2 workflow.
 
 ## Design and storage
 
@@ -25,44 +35,52 @@ for case-insensitive substring matching.
 All data routes require `X-Chirpy-API-Key`; health is public. This key grants access
 to the shared demo, not an individual account. Generate a dedicated key with
 `openssl rand -hex 32` and use the same value for the backend's `CHIRPY_API_KEY` and
-the app's `ChirpyAPIKey` ([app setup](Development#run-the-app)).
+iOS's `ChirpyAPIKey` and Android's `CHIRPY_API_KEY` ([client setup](Development)).
 
-Local env files and the app plist are Git-ignored. Keep them private, and never put
-the Supabase service-role key in the app. To rotate the personal key, update the backend
-secret, local env file, and app plist, then rebuild.
+Local env files, the iOS plist, and Android's `chirpy.properties` are Git-ignored.
+The client key is bundled into app builds; this shared-demo gate is not a user-authentication
+system. Never put the Supabase service-role key in either app. To rotate the Chirpy key,
+update the backend secret and both clients' configuration, then rebuild.
 
 ## Run the backend locally
 
-You need Docker, the Supabase CLI, and Deno.
+You need Docker running, the pinned Supabase CLI, and Deno. From the repository root,
+copy `supabase/functions/.env.example` to `supabase/functions/.env` and set the app-specific values:
+
+```dotenv
+CHIRPY_API_KEY=REPLACE_WITH_YOUR_RANDOM_KEY
+DEMO_USER_ID=00000000-0000-4000-8000-000000000001
+ENABLE_DEV_SCENARIOS=true
+ALLOWED_ORIGIN=
+```
+
+Generate your key with `openssl rand -hex 32`. Remove the template's blank `SUPABASE_URL`
+and `SUPABASE_SERVICE_ROLE_KEY` entries: the Supabase Edge runtime supplies these server
+values. Do not substitute the emulator's host address into the function's server configuration.
+[Supabase's environment-variable reference](https://supabase.com/docs/guides/functions/secrets)
+explains the injected values and local env files. `ALLOWED_ORIGIN` can be left blank for the native apps.
+
+Start the stack and initialize a fresh local database:
 
 ```sh
 supabase start
-supabase db reset
-cp supabase/functions/.env.example supabase/functions/.env
-supabase status
-```
-
-`db reset` removes existing local data and loads the seed. For an existing database
-whose data you want to keep, use `supabase migration up --local` instead.
-
-Fill in `supabase/functions/.env`:
-
-| Variable | Value |
-| --- | --- |
-| `SUPABASE_URL` | `http://127.0.0.1:54321` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Local service-role key from `supabase status` |
-| `CHIRPY_API_KEY` | Your dedicated personal key |
-| `DEMO_USER_ID` | `00000000-0000-4000-8000-000000000001` (Pip Sparrow) |
-| `ENABLE_DEV_SCENARIOS` | `true` for local testing |
-| `ALLOWED_ORIGIN` | Optional; leave blank for the iOS app |
-
-```sh
+supabase db reset --local
 supabase functions serve --env-file supabase/functions/.env --no-verify-jwt
 ```
 
-Point the app at the local URL as described in [Development](Development#run-the-app).
-With development scenarios enabled, feed requests accept `scenario=slow`, `error`,
-`empty`, or `duplicates`.
+`db reset --local` deletes existing local data and reapplies migrations and the seed.
+For a database you want to retain, use `supabase migration up --local` instead of the reset;
+that does not regenerate its seed data. Keep the function-serving terminal open.
+
+In another terminal, check the public health route:
+
+```sh
+curl --fail http://127.0.0.1:54321/functions/v1/social-feed/health
+```
+
+Then configure the clients using [Development: Connect to a local backend](Development#connect-to-a-local-backend).
+The iOS simulator and Android emulator use different host addresses. With development scenarios
+enabled, feed requests accept `scenario=slow`, `error`, `empty`, or `duplicates`.
 
 ## API reference
 
@@ -155,32 +173,39 @@ Set `CHIRPY_API_KEY` in your shell to the configured personal key.
 ```sh
 curl http://127.0.0.1:54321/functions/v1/social-feed/health
 
-curl -G http://127.0.0.1:54321/functions/v1/search   -H "X-Chirpy-API-Key: $CHIRPY_API_KEY"   --data-urlencode 'q=crumb'
+curl -G http://127.0.0.1:54321/functions/v1/search \
+  -H "X-Chirpy-API-Key: $CHIRPY_API_KEY" \
+  --data-urlencode 'q=crumb'
 
-curl -X POST http://127.0.0.1:54321/functions/v1/posts   -H 'Content-Type: application/json'   -H "X-Chirpy-API-Key: $CHIRPY_API_KEY"   -d '{"text":"Hello from Chirpy!"}'
+curl -X POST http://127.0.0.1:54321/functions/v1/posts \
+  -H 'Content-Type: application/json' \
+  -H "X-Chirpy-API-Key: $CHIRPY_API_KEY" \
+  -d '{"text":"Hello from Chirpy!"}'
 ```
 
 ## Run the backend tests
 
-```sh
-deno task test
-deno task check
-deno fmt --check
-deno lint
-```
-
-Handler tests use a fake repository. After applying local migrations, run the SQL
-checks to verify database behavior and permissions; each rolls back its test data.
+From `supabase/`:
 
 ```sh
-supabase db query --local --file supabase/tests/demo_posting_limits.sql
-supabase db query --local --file supabase/tests/search_posts.sql
-supabase db query --local --file supabase/tests/feed_profile_filter.sql
-supabase db query --local --file supabase/tests/current_profile_read.sql
-supabase db query --local --file supabase/tests/delete_post.sql
+deno task verify
+deno task test:db
 ```
+
+`verify` runs type checks, lint, handler unit tests, and demo-data validation. Handler tests
+use a fake repository and do not call a hosted database. `test:db` requires the local stack
+with migrations applied; the maintained script runs every SQL check against the local
+`supabase_db_chirpy` container. The SQL checks roll back their test data.
+
+For a narrower check, use `deno task check`, `deno task lint`, `deno task test`, or
+`deno task demo:check`. The task definitions live in
+[`supabase/deno.json`](https://github.com/samyanez94/Chirpy/blob/main/supabase/deno.json).
+Run Supabase CLI commands from the repository root, not from this Deno working directory.
 
 ## Deploy the backend
+
+Using the pinned v2 CLI, run the following from the repository root against your own hosted project.
+These commands change that project.
 
 Create a private production env file containing `CHIRPY_API_KEY` and `DEMO_USER_ID`.
 Supabase supplies the hosted URL and service-role key; do not upload your local values.
@@ -189,7 +214,7 @@ Keep development scenarios disabled in production.
 ```sh
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
-supabase db push
+supabase db push --linked
 supabase secrets set --env-file path/to/production.env
 supabase functions deploy social-feed feed posts search profile --no-verify-jwt
 ```
@@ -201,14 +226,14 @@ seed a fresh hosted demo separately if needed.
 ## The bird demo
 
 The seed contains **15 profiles, 120 posts, and eight post illustrations**. Edit
-`supabase/demo/birds.json` or the artwork manifests, then regenerate and validate:
+`supabase/demo/birds.json` or the artwork manifests, then regenerate and validate from `supabase/`:
 
 ```sh
 deno task demo:build
 deno task demo:check
 ```
 
-For an existing demo, the publishing script uploads artwork and applies
+Return to the repository root before publishing. For an existing demo, the publishing script uploads artwork and applies
 `supabase/demo/refresh-bird-demo.sql`. The refresh updates known seeded records while
 preserving timestamps, likes, and user-created posts; it does not insert missing records.
 
