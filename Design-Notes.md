@@ -1,13 +1,12 @@
 # Design Notes
 
-Two requests can finish out of order, a deleted post can still appear in a page already on its
-way to the app, and a single emoji can use several characters of a draft. These cases explain
-how Chirpy’s clients and API work together.
+What happens if you change a search while the first request is still running? Or if you delete
+a post while Home is refreshing? These are the cases behind Chirpy’s paging and state rules.
 
 ## Two native clients, one contract
 
-SwiftUI and Compose let each app use its platform's UI and lifecycle tools. The shared piece is
-the HTTP API: the same post shape, cursor rules, validation, and demo identity.
+The apps use native UI and lifecycle tools. They share an HTTP API that defines the shape of
+a post, how to request the next page, which drafts are valid, and who is posting.
 
 Each app implements and tests timeline behavior in its own way. iOS uses separate model types
 for Home, Search, and Profile. Android gives each tab its own `PostListViewModel`. The tab’s `PostListSource`
@@ -21,12 +20,12 @@ Android passes the repository built in `AppContainer` to its models.
 Imagine searching for “bagel,” then quickly replacing it with “twig.” The bagel response might
 arrive last, but the screen should still show results for “twig.”
 
-Both clients debounce search for 300 milliseconds. iOS creates a new model for a changed query
+Both clients wait 300 milliseconds after the last edit before sending a search request. iOS creates a new model for a changed query
 and uses SwiftUI's task cancellation for the debounce. Android cancels the previous job and
 uses a request generation number to reject superseded results.
 
-Cancellation and stale-result checks serve different purposes: cancellation asks work to stop;
-a generation or ownership check decides whether a response still belongs on this screen.
+Cancelling the earlier request asks it to stop. If its response arrives anyway, only the
+model that owns the current query should update the screen.
 
 See [iOS search](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/Search/SearchView.swift)
 and [Android post-list model](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/postlist/PostListViewModel.kt).
@@ -40,9 +39,9 @@ Posts are ordered by timestamp and UUID, so equal timestamps still have a stable
 The server's cursor preserves database timestamp precision, even though public post dates are
 formatted with milliseconds. Rounding the cursor timestamp could skip or repeat records.
 
-Clients deduplicate by post ID. Visible row count and pagination progress are separate things:
-a page may contribute no new rows, or local deletion may remove every visible post, while a
-next cursor still exists. Android also stops when the server repeats the requested cursor.
+Both clients skip post IDs they’ve already displayed. A page of duplicates can still have a
+next cursor, as can a list whose last visible post you just deleted. In either case there may
+be more posts to fetch. Android stops paging if the server sends back the cursor it just used.
 
 Keeping cursor handling explicit makes these cases testable without a live server. The tradeoff
 is that the clients own their pagination state and retry behavior.
@@ -52,19 +51,18 @@ and [iOS list content](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy
 
 ## What if two screens change the same post?
 
-Likes use the server's returned state and count. The apps do not first invent a new count and
-then roll it back if the request fails. This is simpler, though a slow request means waiting
-for confirmation.
+Tap Like and the count changes when the server confirms it. On a slow connection you’ll wait
+a little longer. If the request fails, the last confirmed count stays on screen.
 
 On iOS, the originating tab's model owns the update; other tabs refresh to see it. On Android,
 the repository publishes successful changes to loaded models and serializes mutations for the
-same post. A like and deletion for one post should not race each other, while an unrelated
-post can still be updated.
+same post. A like and a delete for the same post run one at a time. You can still like a different post
+while the first request is in flight.
 
 Android also tracks mutation versions so a page response started earlier cannot overwrite a
 like completed during that request. Both clients remember locally deleted IDs so older responses
-do not bring those posts back. Treating `post_not_found` as an already-unavailable post lets a
-second deletion finish sensibly.
+do not bring those posts back. If you delete a post that’s already gone, the server returns `post_not_found`. Both clients
+can then remove the post from the list that opened it.
 
 This coordination is in-process. Changes made by another device still require a new fetch.
 
@@ -86,8 +84,6 @@ and [Android PostDraft](https://github.com/samyanez94/Chirpy/blob/main/android/a
 
 ## What survives leaving the screen?
 
-Screen lifetime, application lifetime, and durable storage are different things.
-
 - iOS keeps timeline state in view-owned observable models. A failed submission keeps its
   composer sheet and draft open; there is no durable draft store.
 - Android ViewModels preserve their state through rotation. Saved tab/list state restores UI
@@ -101,10 +97,9 @@ every post its own timer.
 
 ## Why a shared demo identity?
 
-One server-selected bird keeps the project focused on feeds, networking, and state rather than
-account creation. It also makes the limitations concrete: everyone shares posts, likes, and
-posting quotas. The app key is bundled into a client build and must not be mistaken for a
-production user-authentication system.
+Everyone in the demo acts as Pip, so everyone shares the same posts, likes, and posting quota.
+The key bundled with the app grants access to that shared profile. It cannot identify the
+person holding the device.
 
 The service-role credential stays on the server. Ownership checks and posting limits are enforced
 there, not merely by hiding controls in the apps. See [Backend](Backend) for the data boundary.

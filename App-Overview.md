@@ -1,8 +1,8 @@
 # App Overview
 
-Open Chirpy on iOS or Android and you’re already posting as Pip Sparrow (`@crumbclub`). Both apps
-use the same API and shared demo profile. The flock starts with 15 fictional birds, 120 seeded
-posts, illustrated avatars, and eight post images.
+When you open Chirpy on iOS or Android, you join the flock as Pip Sparrow (`@crumbclub`).
+Everyone using the demo shares Pip’s profile. The feed starts with 120 posts from 15 fictional
+birds, each with an illustrated avatar. Eight illustrations also appear in posts.
 
 ## What you can do
 
@@ -14,20 +14,20 @@ posts, illustrated avatars, and eight post images.
 | Post detail | Read the full text, optional image, timestamp, and likes |
 | Posting | Write a text-only post as the shared profile |
 | Likes | Like or unlike posts from a timeline or detail screen |
-| Deletion | Delete the shared profile's own posts after confirmation |
+| Deletion | Open one of Pip’s posts and confirm its deletion |
 
 If you post from one device, refresh the feed on the other to see it.
 
 ## Two native experiences
 
-The same actions work on both platforms. Where you start them and when other tabs update differ.
+On both platforms you can write, like, and delete posts. Here’s where to start each action and when you’ll see the result in another tab.
 
 | Behavior | iOS | Android |
 | --- | --- | --- |
-| Navigation | Each tab has its own navigation stack; composition opens as a sheet | Navigation 3 displays the timeline, composer, and post detail. Switching tabs preserves tab state |
-| Create a post | The Home toolbar opens the composer; success replaces Home's model and reloads it | **New post** opens the same draft from Home, Search, or Profile. Publishing returns to that tab and refreshes Home, Profile, and any nonempty search |
-| Likes and deletion | Update the originating tab's list and detail; other tabs pick up changes on refresh | Successful mutations are shared across loaded timelines and the open detail |
-| Failure feedback | Initial errors offer retry; Search/Profile expose pagination retry. Home refresh/like failures retain content without an error banner | Initial and pagination errors offer retry; feed refresh/like failures use snackbars |
+| Navigation | Each tab has its own navigation stack. The composer opens as a sheet. | Navigation 3 displays the timeline, composer, and post detail. Switching tabs preserves tab state |
+| Create a post | Open the composer from the Home toolbar. After you post, Home reloads its first page. | **New post** opens the same draft from Home, Search, or Profile. Publishing returns to that tab and refreshes Home, Profile, and any nonempty search |
+| Likes and deletion | The list and detail update in the tab you used. Other tabs update when you refresh. | A confirmed like updates every loaded copy of the post. Deleting it removes those copies and closes its detail screen. |
+| Failure feedback | You can retry an initial load or a failed next page in Search or Profile. If a Home refresh or like fails, the existing posts stay visible. | You can retry a failed first or next page. A snackbar appears if a feed refresh or like fails. |
 
 If publishing fails, both apps keep your draft open so you can try again.
 

@@ -1,14 +1,17 @@
 # Chirpy Wiki
 
-Chirpy is a little social network for a fictional flock of birds. Its two native apps use
-SwiftUI on iOS and Kotlin with Jetpack Compose on Android. Both share one Supabase backend.
-As Pip Sparrow (`@crumbclub`), you can browse the flock’s feed, like a post, or write one of your own.
+Chirpy is a little social network for birds. Open either app and you’re Pip Sparrow
+(`@crumbclub`), a member of the flock with a feed to browse and crumbs to report.
+The SwiftUI and Android Compose apps share a Supabase backend, so a post you write
+on one device appears on the other when you refresh.
 
-- [App Overview](App-Overview) — explore the feed, features, limits, and platform differences.
-- [Architecture](Architecture) — follow a request from either native client to the shared API.
-- [Backend](Backend) — run the API locally, explore its endpoints, test changes, and deploy.
-- [Design Notes](Design-Notes) — see how Chirpy handles pagination, concurrent updates, and Unicode character counts.
-- [Development](Development) — set up and run the iOS or Android app.
+| If you want to… | Start here |
+| --- | --- |
+| See what you can do as Pip | [App Overview](App-Overview) |
+| Run an app or its tests | [Development](Development) |
+| Find the code behind a feature on either platform | [Architecture](Architecture#cross-platform-feature-map) |
+| Understand pagination, concurrent likes, or the post length limit | [Design Notes](Design-Notes) |
+| Run the API locally or look up a route | [Backend](Backend) |
 
-See the [README](https://github.com/samyanez94/Chirpy#readme) for an introduction and screenshots.
-The Wiki describes the implementation on `main`. Changes proposed in open pull requests are documented here once they ship.
+The [README](https://github.com/samyanez94/Chirpy#readme) shows the two apps side by side.
+This wiki follows the code on `main`.

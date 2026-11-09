@@ -1,21 +1,21 @@
 # Development
 
-Both clients run against the hosted demo by default. Start with [Run Android](#run-android) or
-[Run iOS](#run-ios) after cloning the repository. To work on the API or your own demo data,
-[connect to a local backend](#connect-to-a-local-backend).
+To try Chirpy, clone the repository and follow [Run iOS](#run-ios) or [Run Android](#run-android).
+Both apps use the hosted demo by default. If you’re changing the API or want your own demo
+data, follow [Connect to a local backend](#connect-to-a-local-backend).
 
 ## Start here
 
-Clone the repository. The platform setup steps below assume you’re in its root directory.
+Clone the repository and enter the project directory.
 
 ```sh
 git clone https://github.com/samyanez94/Chirpy.git
 cd Chirpy
 ```
 
-Unless a section says otherwise, run commands from this repository root. Both apps need the
-Chirpy API key configured on their backend. It is a shared-demo access key, not a personal
-login or a Supabase service-role key. See [Backend](Backend#personal-api-key) if you are
+Run commands from this directory unless a section gives a different location. You’ll need
+the Chirpy API key for the backend you plan to use. That key gives both apps access to Pip’s
+shared profile. Keep the Supabase service-role key on the server. See [Backend](Backend#personal-api-key) if you are
 setting up your own server.
 
 ## Run iOS
@@ -49,9 +49,10 @@ Use Android Studio with **SDK Platform 37.0** and **Build Tools 36.0.0**. The ap
 3. Open the `android/` directory in Android Studio and let Gradle sync.
 4. Select an emulator or device and run the **app** configuration.
 
-Android Studio creates `android/local.properties` with the SDK location. Both property files
-are Git-ignored. Environment variables with the same names override the Chirpy properties.
-Configuration is compiled into the app, so rebuild after changing it.
+Android Studio writes your SDK location to `android/local.properties`. Git ignores that file
+and `chirpy.properties`. If a build uses an unexpected URL or key, check your environment for
+`CHIRPY_BASE_URL` and `CHIRPY_API_KEY`. These override the file settings. Rebuild the app
+after changing either value.
 
 For terminal builds, make a supported Java runtime available. The Gradle daemon criteria select
 JetBrains JDK 25; analyzer tasks use JDK 17, which Gradle can provision. The wrapper and version
@@ -63,13 +64,14 @@ catalog are the source of truth for build versions. See
 First follow [Backend: Run the backend locally](Backend#run-the-backend-locally).
 Use that backend's Chirpy key in each client.
 
-| Client | Base URL on your development machine |
+| Client | Base URL to set in the app |
 | --- | --- |
 | iPhone simulator | `http://127.0.0.1:54321` in `AppConfiguration.baseURL` |
 | Android emulator | `http://10.0.2.2:54321/` in `CHIRPY_BASE_URL` |
 
-The Android emulator's `localhost` is the emulator itself; `10.0.2.2` reaches the host machine.
-Debug cleartext access is already restricted to emulator/loopback addresses. Release builds require HTTPS.
+On the Android emulator, `localhost` points back to the emulator. Use `10.0.2.2` to reach
+the backend on your computer. Android debug builds allow HTTP for that address and loopback
+addresses. Release builds require HTTPS.
 
 For iOS local HTTP development, configure a **Debug-only** `NSAppTransportSecurity` dictionary
 with `NSAllowsLocalNetworking = YES` in the app's generated Info.plist configuration. The checked-in
@@ -113,8 +115,10 @@ From `android/`, choose the task for the change you’re testing.
 - `connectedDebugAndroidTest` runs Compose UI tests on a connected device. Use an **API 35 emulator**,
   matching CI; the pinned Espresso version has an input-injection compatibility issue on API 37.
 
-JVM tests use coroutine test dispatchers, controlled repositories, and MockWebServer. Compose tests
-exercise screen behavior. Prefer focused behavioral tests over checking private methods or maximizing coverage.
+Use JVM tests for request and state changes, such as keeping a newer like when an older page
+arrives. These tests use coroutine test dispatchers, controlled repositories, and MockWebServer.
+Use Compose tests for actions you can take on screen, such as switching tabs and finding
+your scroll position again.
 
 ### Backend checks
 
@@ -133,8 +137,9 @@ Run the [handler and database tests](Backend#run-the-backend-tests) when changin
 
 ## Before opening a pull request
 
-Run the relevant checks, then try the affected user flow. For UI changes, include dark mode,
-large text, and VoiceOver or TalkBack. For request changes, try loading, retry, and an unavailable backend.
+Run the checks for the platform you changed, then try the affected flow in the app. For UI
+changes, try dark mode, large text, and VoiceOver or TalkBack. For request changes, check what
+you see while loading, when the backend is unavailable, and after you retry.
 Check creation, deletion, and tab updates according to each client's behavior in [App Overview](App-Overview).
 
 ## Continuous integration

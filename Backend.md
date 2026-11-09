@@ -1,18 +1,18 @@
 # Backend
 
-The iOS and Android apps use the same Supabase Postgres database, Storage artwork, and
-Deno Edge Functions. Both act as the shared profile selected by `DEMO_USER_ID`.
+Both apps call the same Supabase Edge Functions. Postgres holds the posts, profiles, and
+likes. Storage serves the bird illustrations. The server uses `DEMO_USER_ID` to decide
+which bird you’re posting as.
 
 To develop locally, [start the backend](#run-the-backend-locally) and [try a request](#try-the-api).
 The [API reference](#api-reference) covers routes, pagination, and error responses. For app
 configuration, follow [Development](Development#connect-to-a-local-backend).
 
-**Command locations:** run Supabase CLI commands from the repository root. Run Deno tasks
-from `supabase/`, or use `deno task --config supabase/deno.json <task>` from the root.
+Run Supabase CLI commands from the repository root. For Deno tasks, switch to `supabase/`
+or use `deno task --config supabase/deno.json <task>` from the root.
 The examples use **Supabase CLI 2.115.0** and **Deno 2.9.5**, matching the repository's CI.
-Check `supabase --version` before following deployment instructions: CLI v3 changes command
-targeting and hosted confirmations. See the [official migration notes](https://supabase.com/changelog/supabase-cli-v3)
-if you use v3; the commands below are for the pinned v2 workflow.
+Check `supabase --version` before deploying. The commands below use v2. If you use v3,
+review how command targets and hosted confirmations changed in the [official migration notes](https://supabase.com/changelog/supabase-cli-v3).
 
 ## Design and storage
 
@@ -43,15 +43,15 @@ the same value in each location.
 | iOS local configuration plist | `ChirpyAPIKey` |
 | Android `chirpy.properties` | `CHIRPY_API_KEY` |
 
-Local env files, the iOS plist, and Android's `chirpy.properties` are Git-ignored.
-The client key is bundled into app builds; this shared-demo gate is not a user-authentication
-system. Never put the Supabase service-role key in either app. To rotate the Chirpy key,
-update the backend secret and both clients' configuration, then rebuild.
+Git ignores the local env files, iOS plist, and Android `chirpy.properties`. Both apps bundle
+the Chirpy key so they can access the demo as Pip. Keep the Supabase service-role key on the
+server. To rotate the Chirpy key, update the backend secret and both clients’ configuration,
+then rebuild the apps.
 
 ## Run the backend locally
 
-You need Docker running, the pinned Supabase CLI, and Deno. From the repository root,
-copy `supabase/functions/.env.example` to `supabase/functions/.env` and set the app-specific values:
+Start Docker and make sure the pinned Supabase CLI and Deno are available. From the repository
+root, copy `supabase/functions/.env.example` to `supabase/functions/.env`. Set these values in the copy.
 
 ```dotenv
 CHIRPY_API_KEY=REPLACE_WITH_YOUR_RANDOM_KEY
@@ -66,7 +66,9 @@ values. Do not substitute the emulator's host address into the function's server
 [Supabase's environment-variable reference](https://supabase.com/docs/guides/functions/secrets)
 explains the injected values and local env files. `ALLOWED_ORIGIN` can be left blank for the native apps.
 
-Start the stack and initialize a fresh local database:
+**For a fresh local database**, run the commands below. The reset deletes existing local data
+and reapplies the migrations and seed. If you want to keep your data, replace the reset
+command with `supabase migration up --local`, which applies migrations without regenerating the seed.
 
 ```sh
 supabase start
@@ -74,11 +76,7 @@ supabase db reset --local
 supabase functions serve --env-file supabase/functions/.env --no-verify-jwt
 ```
 
-`db reset --local` deletes existing local data and reapplies migrations and the seed.
-For a database you want to retain, use `supabase migration up --local` instead of the reset;
-that does not regenerate its seed data. Keep the function-serving terminal open.
-
-In another terminal, check the public health route:
+Leave the function server running. In a second terminal, check the public health route.
 
 ```sh
 curl --fail http://127.0.0.1:54321/functions/v1/social-feed/health
@@ -90,7 +88,7 @@ enabled, feed requests accept `scenario=slow`, `error`, `empty`, or `duplicates`
 
 ## API reference
 
-Use the HTTP method and path below with your Supabase base URL. Data routes also work under
+Append these paths to your Supabase base URL and use the HTTP method shown. Data routes also work under
 `/functions/v1/social-feed`, such as `/functions/v1/social-feed/feed`.
 
 | Method | Path | Result |
@@ -146,14 +144,14 @@ frees a slot in the applicable windows.
 
 ### Delete a post
 
-Supply a post UUID; no body is needed. Only the shared profile's own posts can be deleted.
-Deletion permanently removes the post and its likes, but retains any Storage image.
+Send the post UUID in the path and leave the body empty. Pip can delete only Pip’s posts.
+Deletion permanently removes the post and its likes. The image stays in Storage.
 Missing, already deleted, and other profiles' posts all return **404 `post_not_found`**.
 The app treats that response as already unavailable.
 
 ### Likes
 
-Supply a post UUID; no body is needed. Both methods return
+Send the post UUID in the path and leave the body empty. Both methods return
 `{ postID, isLiked, likeCount }`. Setting or removing a like is safe to repeat.
 
 ### Errors
@@ -212,7 +210,7 @@ Run Supabase CLI commands from the repository root, not from this Deno working d
 ## Deploy the backend
 
 Using the pinned v2 CLI, run the following from the repository root against your own hosted project.
-These commands change that project.
+Check the project reference before you link. The remaining commands update that hosted project.
 
 Create a private production env file containing `CHIRPY_API_KEY` and `DEMO_USER_ID`.
 Supabase supplies the hosted URL and service-role key; do not upload your local values.

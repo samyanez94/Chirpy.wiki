@@ -1,12 +1,12 @@
 # Architecture
 
-Chirpy has two native clients and one shared HTTP API. The clients own presentation and
-screen state; the backend owns persisted posts, likes, identity, and validation.
+Chirpy has two native clients and one shared HTTP API. Each client keeps track of what’s on screen.
+The backend stores posts and likes, selects the demo profile, and validates requests.
 
 ## Follow a request
 
 When you tap Like, the screen’s model sends a request through the client. The server records
-your like and returns the updated count and like state. The model uses both to update the post.
+your like and returns the updated count and like state. The row then shows the confirmed count and whether Pip likes the post.
 
 ```mermaid
 flowchart TD
@@ -64,9 +64,9 @@ then explore [Features](https://github.com/samyanez94/Chirpy/tree/main/ios/Chirp
 
 ## Android implementation
 
-The app stays in one Gradle module. `AppContainer` constructs the repository, and dependencies
-are passed through constructors. Route composables collect state with lifecycle awareness;
-screens receive state and callbacks rather than performing network requests.
+The Android app uses one Gradle module. `AppContainer` builds the repository and the app
+passes it to ViewModels through their constructors. The root composable observes state while
+its lifecycle is active. Each screen draws that state and sends user actions back through callbacks.
 
 | Piece | Responsibility |
 | --- | --- |
@@ -80,8 +80,8 @@ screens receive state and callbacks rather than performing network requests.
 | `core/ui` | Shared post rendering, image loading, theme, and relative dates |
 
 ViewModels expose read-only `StateFlow`. They collect repository changes so successful likes
-and deletions reach loaded screens. The repository is shared within the app process; this is
-not a realtime subscription to changes from other devices.
+and deletions reach loaded screens. These updates reach screens in the same app process. To see a change from another device,
+refresh the list.
 
 Navigation 3’s `NavDisplay` renders the back stack held by `SocialViewModel`. The timeline is
 the starting destination. Opening the composer or a post detail adds a destination above it.
@@ -97,8 +97,8 @@ and [`NetworkSocialRepository`](https://github.com/samyanez94/Chirpy/blob/main/a
 
 The `feed`, `posts`, `search`, and `profile` entry points reuse the handler in
 [`supabase/functions/social-feed`](https://github.com/samyanez94/Chirpy/tree/main/supabase/functions/social-feed).
-The handler validates HTTP requests; its repository uses Postgres functions and tables.
-Storage serves public artwork.
+The handler validates each HTTP request. Its repository reads and writes data through
+Postgres, and Supabase Storage serves the public artwork.
 
 See [Backend](Backend#api-reference) for the routes and response fields both clients consume.
 
