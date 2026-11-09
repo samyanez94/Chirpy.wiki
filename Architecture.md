@@ -22,6 +22,20 @@ flowchart TD
 Both apps send `X-Chirpy-API-Key` on data requests. Public images use separate image-loading
 paths. Neither mobile app needs a Supabase service-role key.
 
+## Cross-platform feature map
+
+| Workflow | iOS starting point | Android starting point |
+| --- | --- | --- |
+| **Home** — Refresh the feed and load older posts by cursor. | [`FeedView`](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/Feed/FeedView.swift) reads its own `FeedViewModel`. `PostListContent` holds the rows and cursor. | [`ChirpyAppRoot`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/app/ChirpyAppRoot.kt) selects `HomeFeed`. `PostListViewModel` loads the page and `PostList` renders it. |
+| **Search** — Debounce the query and page through matching posts. | [`SearchView`](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/Search/SearchView.swift) replaces its `SearchViewModel` when the query changes. | [`SearchScreen`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/search/SearchScreen.kt) displays the query. The Search tab’s `PostListViewModel` cancels obsolete requests. |
+| **Profile** — Show the current identity and posts by that author. | [`CurrentProfileStore`](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Models/CurrentProfileStore.swift) owns identity. `ProfileViewModel` owns the author’s post list. | [`ProfileScreen`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/profile/ProfileScreen.kt) displays the repository’s cached profile alongside a list loaded with `ProfilePosts`. |
+| **Compose** — Validate a text draft and keep it on publish failure. | [`PostComposerView`](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/PostComposer/PostComposerView.swift) owns the draft and opens as a sheet from Home. | [`PostComposerViewModel`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/postcomposer/PostComposerViewModel.kt) owns one draft shared across all three tabs. Publishing returns to the originating tab. |
+| **Post detail** — Like a post or confirm deletion of your own post. | [`PostDetailView`](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/PostDetail/PostDetailView.swift) reads the post from the originating tab. `PostDeletionModel` handles deletion. | [`PostDetailViewModel`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/postdetail/PostDetailViewModel.kt) owns the selected post and its pending actions. The repository shares confirmed changes across loaded lists. |
+
+**Trace a like across tabs.** Like a post in Search, then open Home where the same post is already loaded.
+On iOS, Search shows the confirmed count and Home picks it up on refresh. On Android, both loaded
+lists receive the confirmed count from the shared repository.
+
 ## iOS implementation
 
 `ChirpyApp` constructs the client. `ChirpyRootView` creates Home, Search, and Profile tabs,
@@ -56,10 +70,11 @@ screens receive state and callbacks rather than performing network requests.
 
 | Piece | Responsibility |
 | --- | --- |
-| `SocialRoute` | Tab selection, saved tab content, navigation, and callback wiring |
-| `FeedViewModel` / `FeedUiState` | Home, Search, and Profile pagination using a `FeedMode` |
-| `SocialViewModel` | Profile presentation, composer state, detail state, and navigation actions |
-| `SocialRepository` / `NetworkFeedRepository` | Data access, shared profile state, and post-change events |
+| `ChirpyAppRoot` / `AppTab` | Select the tab, preserve its list position, and wire screens to navigation |
+| `PostListViewModel` / `PostListSource` | Load and reconcile a separate list for Home, Search, and Profile |
+| `SocialViewModel` | Observe the current profile and own the navigation back stack |
+| `PostComposerViewModel` / `PostDetailViewModel` | Own draft submission and selected-post actions, respectively |
+| `SocialRepository` / `NetworkSocialRepository` | Fetch data, cache the current profile, and publish confirmed post changes |
 | `PostMutationCoordinator` | Serialize likes/deletion for the same post while allowing other posts to proceed |
 | `core/network` DTOs | Keep API serialization separate from application models |
 | `core/ui` | Shared post rendering, image loading, theme, and relative dates |
@@ -70,13 +85,13 @@ not a realtime subscription to changes from other devices.
 
 Navigation 3’s `NavDisplay` renders the back stack held by `SocialViewModel`. The timeline is
 the starting destination. Opening the composer or a post detail adds a destination above it.
-Home, Search, and Profile are tabs within the timeline, each with its own feed model and saved
+Home, Search, and Profile are tabs within the timeline, each with its own post-list model and saved
 list position. ViewModels retain screen state across rotation. After process recreation, the
 app reloads server data and any unsaved draft is lost.
 
 Start with [AppContainer](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/app/AppContainer.kt),
-[SocialRoute](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/social/SocialRoute.kt),
-and [NetworkFeedRepository](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/core/network/NetworkFeedRepository.kt).
+[`ChirpyAppRoot`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/app/ChirpyAppRoot.kt),
+and [`NetworkSocialRepository`](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/core/network/NetworkSocialRepository.kt).
 
 ## The shared backend
 
