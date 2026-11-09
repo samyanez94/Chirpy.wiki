@@ -25,7 +25,7 @@ The same actions work on both platforms. Where you start them and when other tab
 | Behavior | iOS | Android |
 | --- | --- | --- |
 | Navigation | Each tab has its own navigation stack; composition opens as a sheet | Navigation 3 displays the timeline, composer, and post detail. Switching tabs preserves tab state |
-| Create a post | The Home toolbar opens the composer; success replaces Home's model and reloads it | The timeline's New post action opens the composer; success triggers loaded feed models to refresh |
+| Create a post | The Home toolbar opens the composer; success replaces Home's model and reloads it | **New post** opens the same draft from Home, Search, or Profile. Publishing returns to that tab and refreshes Home, Profile, and any nonempty search |
 | Likes and deletion | Update the originating tab's list and detail; other tabs pick up changes on refresh | Successful mutations are shared across loaded timelines and the open detail |
 | Failure feedback | Initial errors offer retry; Search/Profile expose pagination retry. Home refresh/like failures retain content without an error banner | Initial and pagination errors offer retry; feed refresh/like failures use snackbars |
 

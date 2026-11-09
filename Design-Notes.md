@@ -10,7 +10,8 @@ SwiftUI and Compose let each app use its platform's UI and lifecycle tools. The 
 the HTTP API: the same post shape, cursor rules, validation, and demo identity.
 
 Each app implements and tests timeline behavior in its own way. iOS uses separate model types
-for Home, Search, and Profile. Android reuses `FeedViewModel` with a mode for each tab.
+for Home, Search, and Profile. Android gives each tab its own `PostListViewModel`. The tab’s `PostListSource`
+selects the Home feed, search results, or current profile’s posts.
 
 Tests can supply controlled responses on both platforms. iOS accepts clients through protocols.
 Android passes the repository built in `AppContainer` to its models.
@@ -28,7 +29,7 @@ Cancellation and stale-result checks serve different purposes: cancellation asks
 a generation or ownership check decides whether a response still belongs on this screen.
 
 See [iOS search](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/Search/SearchView.swift)
-and [Android feed state](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/feed/FeedViewModel.kt).
+and [Android post-list model](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/postlist/PostListViewModel.kt).
 
 ## How do we load more without repeating posts?
 
@@ -81,7 +82,7 @@ JavaScript trimming rules. Agreeing on these details prevents a draft from looki
 app and being rejected by the same server.
 
 See [the iOS composer](https://github.com/samyanez94/Chirpy/blob/main/ios/Chirpy/Features/PostComposer/PostComposerView.swift)
-and [Android PostDraft](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/social/PostDraft.kt).
+and [Android PostDraft](https://github.com/samyanez94/Chirpy/blob/main/android/app/src/main/java/com/samuel/chirpy/feature/postcomposer/PostDraft.kt).
 
 ## What survives leaving the screen?
 
@@ -90,7 +91,8 @@ Screen lifetime, application lifetime, and durable storage are different things.
 - iOS keeps timeline state in view-owned observable models. A failed submission keeps its
   composer sheet and draft open; there is no durable draft store.
 - Android ViewModels preserve their state through rotation. Saved tab/list state restores UI
-  position, but process recreation reloads server data and does not restore drafts from disk.
+  position. Closing the composer and reopening it from another tab restores the same draft
+  while the app is running. After process recreation, the app reloads posts and the draft is lost.
 - Neither app persists an offline feed or queues failed mutations for background retry.
 
 Android's relative-date formatter is a small example of lifecycle-aware work: one shared timer
